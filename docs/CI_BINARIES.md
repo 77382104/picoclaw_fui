@@ -11,13 +11,13 @@ How it works
 
 Required secrets (set these in repository Settings → Secrets):
 - `CORE_WINDOWS_URL` — download URL for Windows binary
-- `CORE_WINDOWS_NAME` — filename to save in `app/bin/` (e.g. `picoclaw.exe`)
+- `CORE_WINDOWS_NAME` — filename to save in `app/bin/` (e.g. `zeroclaw.exe`)
 - `CORE_LINUX_URL` — download URL for Linux binary
-- `CORE_LINUX_NAME` — filename to save in `app/bin/` (e.g. `picoclaw`)
+- `CORE_LINUX_NAME` — filename to save in `app/bin/` (e.g. `zeroclaw`)
 - `CORE_MACOS_URL` — download URL for macOS binary
-- `CORE_MACOS_NAME` — filename to save in `app/bin/` (e.g. `picoclaw`)
+- `CORE_MACOS_NAME` — filename to save in `app/bin/` (e.g. `zeroclaw`)
 
-Optional: provide precomputed SHA256 values as secrets named `CORE_<FILENAME_UPPER>_SHA256` (the workflow will use them if present). Example: `CORE_PICOCLAW_EXE_SHA256`.
+Optional: provide precomputed SHA256 values as secrets named `CORE_<FILENAME_UPPER>_SHA256` (the workflow will use them if present). Example: `CORE_ZEROCLAW_EXE_SHA256`.
 
 Notes & recommendations
 - Ensure the action runner has permission to push back to the branch. The default `GITHUB_TOKEN` usually works, but branch protection rules may prevent pushes — in that case create a release branch or perform a PR-based approach instead.
@@ -38,13 +38,13 @@ Usage examples:
 
 ```bash
 # Using Dart directly
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest
 
 # Using Flutter's pub runner (recommended in CI)
-flutter pub run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest
+flutter pub run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest
 
 # Override output directory or asset
-flutter pub run tools/fetch_core_local.dart --repo owner/repo --tag v0.2.3 --out-dir app/bin --asset-name picoclaw_Linux_x86_64.tar.gz
+flutter pub run tools/fetch_core_local.dart --repo owner/repo --tag v0.2.3 --out-dir app/bin --asset-name zeroclaw_Linux_x86_64.tar.gz
 ```
 
 CI integration

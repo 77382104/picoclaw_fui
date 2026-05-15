@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:picoclaw_flutter_ui/src/core/service_manager.dart';
-import 'package:picoclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
-import 'package:picoclaw_flutter_ui/src/ui/config_page.dart';
+import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
+import 'package:zeroclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
+import 'package:zeroclaw_flutter_ui/src/ui/config_page.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 

@@ -2,17 +2,17 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:picoclaw_flutter_ui/src/core/service_manager.dart';
-import 'package:picoclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
+import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
+import 'package:zeroclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:picoclaw_flutter_ui/src/core/app_theme.dart';
+import 'package:zeroclaw_flutter_ui/src/core/app_theme.dart';
 import 'package:remixicon/remixicon.dart';
 
-const String _githubRepoUrl = 'https://github.com/sipeed/picoclaw_fui';
-const String _picoclawOfficialUrl = 'https://picoclaw.io';
+const String _githubRepoUrl = 'https://github.com/sipeed/zeroclaw_fui';
+const String _zeroclawOfficialUrl = 'https://zeroclaw.io';
 const String _sipeedOfficialUrl = 'https://sipeed.com';
-const String _aboutProjectName = 'PicoClaw';
+const String _aboutProjectName = 'ZeroClaw';
 
 class AboutInfo {
   const AboutInfo({required this.appVersion, required this.coreVersion});
@@ -384,9 +384,9 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
               TextButton.icon(
                 autofocus: true,
                 onPressed: () =>
-                    _launchExternalUrl(Uri.parse(_picoclawOfficialUrl)),
+                    _launchExternalUrl(Uri.parse(_zeroclawOfficialUrl)),
                 icon: const Icon(Icons.open_in_new),
-                label: Text(l10n.picoclawOfficial),
+                label: Text(l10n.zeroclawOfficial),
               ),
               TextButton.icon(
                 onPressed: () =>

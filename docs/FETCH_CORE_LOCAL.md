@@ -12,13 +12,13 @@ Basic local usage
 - Download and install the selected release binary into `app/bin/` (no build):
 
 ```bash
-flutter pub run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin
+flutter pub run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin
 ```
 
 - Build target, then download and install into build output (Windows example):
 
 ```bash
-flutter pub run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform windows --install-to-build
+flutter pub run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform windows --install-to-build
 ```
 
 Build command is automatic based on `--platform` and `--build-mode`.
@@ -29,7 +29,7 @@ Examples:
 
 ```bash
 flutter pub run tools/fetch_core_local.dart \
-  --repo sipeed/picoclaw --tag latest --out-dir app/bin \
+  --repo sipeed/zeroclaw --tag latest --out-dir app/bin \
   --platform android --arch arm64 --build-mode release --install-to-build
 ```
 
@@ -37,18 +37,18 @@ flutter pub run tools/fetch_core_local.dart \
 
 ```bash
 flutter pub run tools/fetch_core_local.dart \
-  --repo sipeed/picoclaw --tag latest --out-dir app/bin \
+  --repo sipeed/zeroclaw --tag latest --out-dir app/bin \
   --platform android --arch x86_64 --build-mode debug --install-to-build
 ```
 
 - Windows release:
 
 ```powershell
-flutter pub run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
+flutter pub run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
 ```
 
 Options (selected)
-- `--repo`: GitHub repo (owner/repo). Defaults to `sipeed/picoclaw`.
+- `--repo`: GitHub repo (owner/repo). Defaults to `sipeed/zeroclaw`.
 - `--tag`: release tag or `latest`.
 - `--out-dir`: where to place downloaded binary (default `app/bin`).
 - `--install-to-build`: copy the binary into the platform build output (detected common paths) in addition to `--out-dir`.
@@ -69,7 +69,7 @@ Replace explicit `flutter build` steps with a single call to this tool which run
     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   run: |
     flutter pub run tools/fetch_core_local.dart \
-      --repo sipeed/picoclaw --tag latest --out-dir app/bin --github-token $GITHUB_TOKEN \
+      --repo sipeed/zeroclaw --tag latest --out-dir app/bin --github-token $GITHUB_TOKEN \
       --build-cmd "flutter build appbundle --release --target-platform android-arm,android-arm64" \
       --install-to-build
 ```
@@ -82,7 +82,7 @@ Windows example (PowerShell runner):
   env:
     GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
   run: |
-    flutter pub run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --github-token $env:GITHUB_TOKEN --build-cmd "flutter build windows --release" --install-to-build
+    flutter pub run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --github-token $env:GITHUB_TOKEN --build-cmd "flutter build windows --release" --install-to-build
 ```
 
 Notes

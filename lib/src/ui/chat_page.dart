@@ -6,9 +6,9 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/io.dart';
-import 'package:picoclaw_flutter_ui/src/core/picoclaw_channel.dart';
+import 'package:zeroclaw_flutter_ui/src/core/zeroclaw_channel.dart';
 
-/// 聊天页面 - 通过 WebSocket 与 PicoClaw Gateway 的 Pico Protocol 通信
+/// 聊天页面 - 通过 WebSocket 与 ZeroClaw Gateway 的 Runtime Protocol 通信
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
 
@@ -31,7 +31,7 @@ class _ChatPageState extends State<ChatPage> {
   bool _isConnected = false;
   bool _isSending = false;
   late String _sessionId;
-  String _picoToken = '';
+  String _runtimeToken = '';
 
   @override
   void initState() {
@@ -42,9 +42,9 @@ class _ChatPageState extends State<ChatPage> {
   Future<void> _initChat() async {
     _sessionId = await _getOrCreateSessionId();
     try {
-      _picoToken = await PicoClawChannel.getPicoToken();
+      _runtimeToken = await ZeroClawChannel.getRuntimeToken();
     } catch (_) {
-      _picoToken = 'picoclaw-android-local';
+      _runtimeToken = 'zeroclaw-android-local';
     }
     _addMessage(_ChatMessage('正在连接 AI 助手...', _Role.assistant));
     _connectToGateway();
@@ -67,7 +67,7 @@ class _ChatPageState extends State<ChatPage> {
       );
       _channel = IOWebSocketChannel.connect(
         uri,
-        headers: {'Authorization': 'Bearer $_picoToken'},
+        headers: {'Authorization': 'Bearer $_runtimeToken'},
       );
 
       _subscription = _channel!.stream.listen(
@@ -89,7 +89,7 @@ class _ChatPageState extends State<ChatPage> {
             });
             _addMessage(
               _ChatMessage(
-                '❌ 连接失败: $error\n请确保 PicoClaw 服务正在运行。',
+                '❌ 连接失败: $error\n请确保 ZeroClaw 服务正在运行。',
                 _Role.assistant,
               ),
             );
@@ -213,7 +213,7 @@ class _ChatPageState extends State<ChatPage> {
     _addMessage(_ChatMessage('正在思考...', _Role.assistant, isThinking: true));
     setState(() => _isSending = true);
 
-    // 通过 WebSocket 发送 Pico Protocol 消息
+    // 通过 WebSocket 发送 Runtime Protocol 消息
     final picoMsg = jsonEncode({
       'type': 'message.send',
       'id': _uuid.v4(),

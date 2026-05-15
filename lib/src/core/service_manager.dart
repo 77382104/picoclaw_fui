@@ -8,7 +8,7 @@ import '../generated/l10n/app_localizations.dart';
 import 'app_theme.dart';
 import 'device_feedback_models.dart';
 import 'firebase_device_reporter.dart';
-import 'picoclaw_channel.dart';
+import 'zeroclaw_channel.dart';
 import 'umeng_device_reporter.dart';
 import '../native/core_service_adapter_factory.dart';
 import '../native/core_service_adapter.dart';
@@ -61,37 +61,37 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
   static const String _prefsTelemetryReachabilityLost =
       'telemetry_reachability_lost';
   static const String _rawAnalyticsProvider = String.fromEnvironment(
-    'PICOCLAW_ANALYTICS_PROVIDER',
+    'ZEROCLAW_ANALYTICS_PROVIDER',
     defaultValue: 'firebase',
   );
   static final DeviceFeedbackProvider _deviceFeedbackProvider =
       DeviceFeedbackProvider.fromEnvironmentValue(_rawAnalyticsProvider);
   static const String _firebaseProjectId = String.fromEnvironment(
-    'PICOCLAW_FIREBASE_PROJECT_ID',
-    defaultValue: 'picoclaw-analytics',
+    'ZEROCLAW_FIREBASE_PROJECT_ID',
+    defaultValue: 'zeroclaw-analytics',
   );
   static const String _firebaseApiKey = String.fromEnvironment(
-    'PICOCLAW_FIREBASE_API_KEY',
+    'ZEROCLAW_FIREBASE_API_KEY',
   );
   static const String _firebaseAppId = String.fromEnvironment(
-    'PICOCLAW_FIREBASE_APP_ID',
+    'ZEROCLAW_FIREBASE_APP_ID',
   );
   static const String _firebaseMessagingSenderId = String.fromEnvironment(
-    'PICOCLAW_FIREBASE_MESSAGING_SENDER_ID',
+    'ZEROCLAW_FIREBASE_MESSAGING_SENDER_ID',
   );
   static const String _firebaseStorageBucket = String.fromEnvironment(
-    'PICOCLAW_FIREBASE_STORAGE_BUCKET',
+    'ZEROCLAW_FIREBASE_STORAGE_BUCKET',
     defaultValue: '',
   );
   static const String _umengAppKey = String.fromEnvironment(
-    'PICOCLAW_UMENG_APP_KEY',
+    'ZEROCLAW_UMENG_APP_KEY',
   );
   static const String _umengChannel = String.fromEnvironment(
-    'PICOCLAW_UMENG_CHANNEL',
+    'ZEROCLAW_UMENG_CHANNEL',
     defaultValue: 'official',
   );
   static const String _distributionChannel = String.fromEnvironment(
-    'PICOCLAW_DISTRIBUTION_CHANNEL',
+    'ZEROCLAW_DISTRIBUTION_CHANNEL',
     defaultValue: _umengChannel,
   );
   static final bool _isTestEnvironment =
@@ -263,7 +263,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
       _port = 18800;
       _host = '127.0.0.1';
       try {
-        _autoStart = await PicoClawChannel.getAutoStart();
+        _autoStart = await ZeroClawChannel.getAutoStart();
         _workspacePath = await _adapter.getWorkspacePath();
         await _syncNativeServiceStatus();
       } catch (_) {}
@@ -755,7 +755,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _syncNativeServiceStatus() async {
     try {
-      final status = await PicoClawChannel.getServiceStatus();
+      final status = await ZeroClawChannel.getServiceStatus();
       final isRunning = status['isRunning'] as bool? ?? false;
       final lastLog = status['lastLog'] as String? ?? '';
       _nativePid = status['pid'] as int? ?? -1;
@@ -769,7 +769,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
 
       if (isRunning) {
         try {
-          final health = await PicoClawChannel.checkHealth();
+          final health = await ZeroClawChannel.checkHealth();
           final isHealthy = health['isHealthy'] as bool? ?? false;
           _healthStatus = isHealthy ? 'Healthy' : 'Starting...';
           _healthUptime = health['uptime'] as String? ?? '';
@@ -802,7 +802,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> setAutoStart(bool enabled) async {
     if (Platform.isAndroid) {
-      await PicoClawChannel.setAutoStart(enabled);
+      await ZeroClawChannel.setAutoStart(enabled);
       _autoStart = enabled;
       notifyListeners();
     }
@@ -927,14 +927,14 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
         if (_firebaseApiKey.trim().isEmpty) {
           result = const DeviceFeedbackUploadResult(
             success: false,
-            message: 'Missing PICOCLAW_FIREBASE_API_KEY build configuration.',
+            message: 'Missing ZEROCLAW_FIREBASE_API_KEY build configuration.',
           );
           break;
         }
         if (_firebaseAppId.trim().isEmpty) {
           result = const DeviceFeedbackUploadResult(
             success: false,
-            message: 'Missing PICOCLAW_FIREBASE_APP_ID build configuration.',
+            message: 'Missing ZEROCLAW_FIREBASE_APP_ID build configuration.',
           );
           break;
         }
@@ -942,7 +942,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
           result = const DeviceFeedbackUploadResult(
             success: false,
             message:
-                'Missing PICOCLAW_FIREBASE_MESSAGING_SENDER_ID build configuration.',
+                'Missing ZEROCLAW_FIREBASE_MESSAGING_SENDER_ID build configuration.',
           );
           break;
         }
@@ -961,7 +961,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
         if (_umengAppKey.trim().isEmpty) {
           result = const DeviceFeedbackUploadResult(
             success: false,
-            message: 'Missing PICOCLAW_UMENG_APP_KEY build configuration.',
+            message: 'Missing ZEROCLAW_UMENG_APP_KEY build configuration.',
           );
           break;
         }
@@ -1030,7 +1030,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _shouldRetryDeviceFeedback(String message) {
     final normalized = message.toLowerCase();
-    if (normalized.contains('missing picoclaw_') ||
+    if (normalized.contains('missing zeroclaw_') ||
         normalized.contains('provider is disabled') ||
         normalized.contains('projectid is empty') ||
         normalized.contains('apikey is empty') ||
@@ -1169,7 +1169,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
       if (ok) {
         if (Platform.isAndroid) {
           // Android: keep original behavior — log and defer health check to native side
-          _addLog('Starting PicoClaw native service...');
+          _addLog('Starting ZeroClaw native service...');
           Future.delayed(const Duration(seconds: 2), () {
             _syncNativeServiceStatus();
           });
@@ -1195,7 +1195,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
     try {
       await _adapter.stopService();
       _status = ServiceStatus.stopped;
-      _addLog('Stopping PicoClaw native service...');
+      _addLog('Stopping ZeroClaw native service...');
       notifyListeners();
     } catch (e) {
       _addLog('Failed to stop native service: $e');

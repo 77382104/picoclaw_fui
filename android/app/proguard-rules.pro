@@ -11,8 +11,8 @@
 -keep class com.google.firebase.** { *; }
 -dontwarn io.flutter.embedding.**
 
-# PicoClaw
--keep class com.sipeed.picoclaw.** { *; }
+# ZeroClaw
+-keep class com.sipeed.zeroclaw.** { *; }
 
 # Umeng Analytics
 -keep class com.umeng.** { *; }
@@ -23,7 +23,7 @@
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
--keep public class com.sipeed.picoclaw.R$* {
+-keep public class com.sipeed.zeroclaw.R$* {
     public static final int *;
 }
 

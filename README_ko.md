@@ -1,11 +1,11 @@
-# PicoClaw Flutter UI
+# ZeroClaw Flutter UI
 
-`PicoClaw` 서비스를 관리하기 위한 최신 크로스 플랫폼 UI 클라이언트. 명확성, 접근성, 높은 대비, TV/리모컨에 친숙한 보기를 위해 설계되었습니다.
+`ZeroClaw` 서비스를 관리하기 위한 최신 크로스 플랫폼 UI 클라이언트. 명확성, 접근성, 높은 대비, TV/리모컨에 친숙한 보기를 위해 설계되었습니다.
 
 ![미리보기 이미지](docs/screenshots/main.png)
 ## 📥 다운로드 및 시작
 
-[Releases](https://github.com/sipeed/picoclaw_fui/releases/latest)에서 최신 버전을 받으세요:
+[Releases](https://github.com/sipeed/zeroclaw_fui/releases/latest)에서 최신 버전을 받으세요:
 
 | 플랫폼 | 형식 | 코어 번들 |
 |--------|------|----------|
@@ -50,7 +50,7 @@
 ### 전제 조건
 
 - **Flutter SDK** (안정 채널)
-- **PicoClaw 코어 바이너리** (헬퍼 스크립트로 다운로드)
+- **ZeroClaw 코어 바이너리** (헬퍼 스크립트로 다운로드)
 - 플랫폼 특정 요구 사항:
   - **Windows**: "Desktop development with C++"가 포함된 Visual Studio 2022
   - **Linux**: `libayatana-appindicator3-dev libgtk-3-dev pkg-config`
@@ -58,14 +58,14 @@
 
 ### 빌드 단계
 
-빌드에는 **두 단계**가 필요합니다: 먼저 `PicoClaw` 코어 바이너리를 다운로드한 다음 Flutter 앱을 컴파일합니다.
+빌드에는 **두 단계**가 필요합니다: 먼저 `ZeroClaw` 코어 바이너리를 다운로드한 다음 Flutter 앱을 컴파일합니다.
 
 ```bash
 # 1. 의존성 설치
 flutter pub get
 
-# 2. picoclaw 코어를 app/bin/으로 다운로드
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin
+# 2. zeroclaw 코어를 app/bin/으로 다운로드
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin
 
 # 3. 빌드 및 실행 (Windows 예시)
 flutter run -d windows
@@ -75,24 +75,24 @@ flutter run -d windows
 
 ```bash
 # Windows
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
 flutter build windows --release
 
 # macOS (두 아키텍처의 범용 바이너리)
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
 mkdir -p app/bin
-for bin in picoclaw picoclaw-launcher; do
+for bin in zeroclaw zeroclaw-launcher; do
   lipo -create "app/bin_arm64/$bin" "app/bin_x86_64/$bin" -output "app/bin/$bin" 2>/dev/null || cp "app/bin_arm64/$bin" "app/bin/$bin"
 done
 flutter build macos --release
 
 # Linux
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
 flutter build linux --release
 
 # Android (--install-to-build로 APK/AAB에 코어 번들)
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
 flutter build appbundle --release --target-platform android-arm,android-arm64
 flutter build apk --release --target-platform android-arm,android-arm64
 ```
@@ -103,7 +103,7 @@ flutter build apk --release --target-platform android-arm,android-arm64
 
 ## 🔧 코어 바이너리 헬퍼
 
-`tools/fetch_core_local.dart` 스크립트가 GitHub Releases에서 `picoclaw` 코어 바이너리를 다운로드합니다:
+`tools/fetch_core_local.dart` 스크립트가 GitHub Releases에서 `zeroclaw` 코어 바이너리를 다운로드합니다:
 
 ```bash
 # 기본: 호스트 플랫폼용 다운로드
@@ -111,7 +111,7 @@ dart run tools/fetch_core_local.dart
 
 # 플랫폼 및 아키텍처 명시적 지정
 dart run tools/fetch_core_local.dart \
-    --repo sipeed/picoclaw \
+    --repo sipeed/zeroclaw \
     --tag latest \
     --out-dir app/bin \
     --platform windows \
@@ -122,7 +122,7 @@ dart run tools/fetch_core_local.dart \
 ```
 
 **옵션:**
-- `--repo` — GitHub 저장소 (기본값: `sipeed/picoclaw`)
+- `--repo` — GitHub 저장소 (기본값: `sipeed/zeroclaw`)
 - `--tag` —.release 태그 (기본값: `latest`)
 - `--platform` — `windows`, `macos`, `linux`, `android`
 - `--arch` — `x86_64`, `arm64` (`--platform` 설정 시 필수)

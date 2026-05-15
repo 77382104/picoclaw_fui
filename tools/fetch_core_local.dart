@@ -6,7 +6,7 @@ import 'package:args/args.dart';
 import 'package:http/http.dart' as http;
 import 'package:archive/archive.dart';
 
-final defaultRepo = 'sipeed/picoclaw';
+final defaultRepo = 'sipeed/zeroclaw';
 late String selectedPlatform;
 
 Future<void> main(List<String> args) async {
@@ -508,7 +508,7 @@ Map<String, String>? selectBestAsset(
       if (nameLower.endsWith(e)) score += 1;
     }
     if (nameLower.contains('_${platformToken}_') ||
-        (nameLower.startsWith('picoclaw_') &&
+        (nameLower.startsWith('zeroclaw_') &&
             nameLower.contains(platformToken))) {
       score += 8;
     }
@@ -724,10 +724,10 @@ Future<Executables> findExecutables(Directory extractDir) async {
   )) {
     if (entity is File) {
       final name = entity.uri.pathSegments.last;
-      if (name == 'picoclaw-launcher') plainLauncher = entity;
-      if (name == 'picoclaw-launcher.exe') exeLauncher = entity;
-      if (name == 'picoclaw') plainCore = entity;
-      if (name == 'picoclaw.exe') exeCore = entity;
+      if (name == 'zeroclaw-launcher') plainLauncher = entity;
+      if (name == 'zeroclaw-launcher.exe') exeLauncher = entity;
+      if (name == 'zeroclaw') plainCore = entity;
+      if (name == 'zeroclaw.exe') exeCore = entity;
     }
   }
 

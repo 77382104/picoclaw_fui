@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:picoclaw_flutter_ui/src/core/service_manager.dart';
-import 'package:picoclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
-import 'package:picoclaw_flutter_ui/src/ui/config_page.dart';
+import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
+import 'package:zeroclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
+import 'package:zeroclaw_flutter_ui/src/ui/config_page.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -61,7 +61,7 @@ void main() {
     expect(find.text('About'), findsWidgets);
     expect(
       find.text(
-        'PicoClaw is a cross-platform Flutter app for managing the PicoClaw service.',
+        'ZeroClaw is a cross-platform Flutter app for managing the ZeroClaw service.',
       ),
       findsOneWidget,
     );
@@ -69,10 +69,10 @@ void main() {
     await tester.tap(find.text('Close'));
     await tester.pumpAndSettle();
 
-    expect(find.text('PicoClaw'), findsNothing);
+    expect(find.text('ZeroClaw'), findsNothing);
   });
 
-  testWidgets('shows PicoClaw branding and both version rows', (
+  testWidgets('shows ZeroClaw branding and both version rows', (
     WidgetTester tester,
   ) async {
     await pumpConfigPage(
@@ -85,13 +85,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('About'), findsWidgets);
-    expect(find.text('PicoClaw'), findsOneWidget);
-    expect(find.text('PicoClaw Flutter UI'), findsNothing);
-    expect(find.text('PicoClaw version'), findsOneWidget);
+    expect(find.text('ZeroClaw'), findsOneWidget);
+    expect(find.text('ZeroClaw Flutter UI'), findsNothing);
+    expect(find.text('ZeroClaw version'), findsOneWidget);
     expect(find.text('1.2.3'), findsOneWidget);
-    expect(find.text('PicoClaw Core version'), findsOneWidget);
+    expect(find.text('ZeroClaw Core version'), findsOneWidget);
     expect(find.text('core-9.8.7'), findsOneWidget);
-    expect(find.text('PicoClaw Official'), findsOneWidget);
+    expect(find.text('ZeroClaw Official'), findsOneWidget);
     expect(find.text('Sipeed Official'), findsOneWidget);
   });
 
@@ -110,8 +110,8 @@ void main() {
     await tester.pump();
 
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('PicoClaw version'), findsNothing);
-    expect(find.text('PicoClaw Core version'), findsNothing);
+    expect(find.text('ZeroClaw version'), findsNothing);
+    expect(find.text('ZeroClaw Core version'), findsNothing);
 
     aboutInfoCompleter.complete(
       const AboutInfo(appVersion: '1.0.0', coreVersion: 'core-1.0.0'),
@@ -119,9 +119,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CircularProgressIndicator), findsNothing);
-    expect(find.text('PicoClaw version'), findsOneWidget);
+    expect(find.text('ZeroClaw version'), findsOneWidget);
     expect(find.text('1.0.0'), findsOneWidget);
-    expect(find.text('PicoClaw Core version'), findsOneWidget);
+    expect(find.text('ZeroClaw Core version'), findsOneWidget);
     expect(find.text('core-1.0.0'), findsOneWidget);
   });
 
@@ -172,7 +172,7 @@ void main() {
     await tester.tap(find.text('About'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('PicoClaw Official'));
+    await tester.tap(find.text('ZeroClaw Official'));
     await tester.pump();
     await tester.tap(find.text('Sipeed Official'));
     await tester.pump();
@@ -180,7 +180,7 @@ void main() {
     expect(
       launchedUris,
       containsAll(<Uri>[
-        Uri.parse('https://picoclaw.io'),
+        Uri.parse('https://zeroclaw.io'),
         Uri.parse('https://sipeed.com'),
       ]),
     );
@@ -198,7 +198,7 @@ void main() {
 
       await tester.tap(find.text('About'));
       await tester.pumpAndSettle();
-      await tester.tap(find.text('PicoClaw Official'));
+      await tester.tap(find.text('ZeroClaw Official'));
       await tester.pump();
 
       expect(find.text("Couldn't open the official link."), findsOneWidget);

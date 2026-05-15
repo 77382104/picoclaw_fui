@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:picoclaw_flutter_ui/src/core/service_manager.dart';
+import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -48,8 +48,8 @@ void main() {
       return;
     }
 
-    final firstCorePath = await writeExecutable('picoclaw-first', '1.2.3');
-    final secondCorePath = await writeExecutable('picoclaw-second', '2.0.0');
+    final firstCorePath = await writeExecutable('zeroclaw-first', '1.2.3');
+    final secondCorePath = await writeExecutable('zeroclaw-second', '2.0.0');
 
     await service.updateConfig(
       '127.0.0.1',

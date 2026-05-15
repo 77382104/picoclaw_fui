@@ -4,7 +4,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/foundation.dart';
 
 /// 初始化 Flutter 后台服务。
-/// 在 Android 上，主要的 Go 二进制由原生 PicoClawService 前台服务管理，
+/// 在 Android 上，主要的 Go 二进制由原生 ZeroClawService 前台服务管理，
 /// 此处的 flutter_background_service 仅作为辅助保活机制。
 Future<void> initializeBackgroundService() async {
   final service = FlutterBackgroundService();
@@ -13,9 +13,9 @@ Future<void> initializeBackgroundService() async {
   try {
     if (defaultTargetPlatform == TargetPlatform.android) {
       const AndroidNotificationChannel channel = AndroidNotificationChannel(
-        'picoclaw_foreground',
-        'PicoClaw Service',
-        description: 'Keep the PicoClaw server running in the background.',
+        'zeroclaw_foreground',
+        'ZeroClaw Service',
+        description: 'Keep the ZeroClaw server running in the background.',
         importance: Importance.low,
       );
 
@@ -37,9 +37,9 @@ Future<void> initializeBackgroundService() async {
       onStart: onStart,
       autoStart: false, // 不自动启动，由原生服务管理
       isForegroundMode: true,
-      notificationChannelId: 'picoclaw_foreground',
-      initialNotificationTitle: 'PicoClaw',
-      initialNotificationContent: 'PicoClaw service is running',
+      notificationChannelId: 'zeroclaw_foreground',
+      initialNotificationTitle: 'ZeroClaw',
+      initialNotificationContent: 'ZeroClaw service is running',
       foregroundServiceNotificationId: 888,
     ),
     iosConfiguration: IosConfiguration(

@@ -9,7 +9,7 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
-  String get appTitle => 'PicoClaw UI';
+  String get appTitle => 'ZeroClaw UI';
 
   @override
   String get run => '実行';
@@ -66,7 +66,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get arguments => '引数';
 
   @override
-  String get argumentsHint => '例: config.json';
+  String get argumentsHint => '例: config.toml';
 
   @override
   String get notStarted => 'サービス未起動';
@@ -197,10 +197,10 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get localModeHint =>
-      '1. サービス設定に移動\n2. パブリックモードをオン\n3. サービスを再起動\n4. QRコードをスキャンしてPicoClawにアクセス';
+      '1. サービス設定に移動\n2. パブリックモードをオン\n3. サービスを再起動\n4. QRコードをスキャンしてZeroClawにアクセス';
 
   @override
-  String get publicModeHint => '1. サービスを起動\n2. QRコードをスキャンしてPicoClawにアクセス';
+  String get publicModeHint => '1. サービスを起動\n2. QRコードをスキャンしてZeroClawにアクセス';
 
   @override
   String get noLogsToExport => 'エクスポートするログがありません';
@@ -214,7 +214,7 @@ class AppLocalizationsJa extends AppLocalizations {
   }
 
   @override
-  String get shareLogsText => 'Picoclawログ';
+  String get shareLogsText => 'ZeroClawログ';
 
   @override
   String get workspaceDirectory => 'ワークスペース';
@@ -263,19 +263,19 @@ class AppLocalizationsJa extends AppLocalizations {
 
   @override
   String get aboutDescription =>
-      'PicoClaw は、PicoClaw サービスを管理するためのクロスプラットフォーム Flutter アプリです。';
+      'ZeroClaw は、ZeroClaw サービスを管理するためのクロスプラットフォーム Flutter アプリです。';
 
   @override
-  String get aboutAppVersionLabel => 'PicoClaw バージョン';
+  String get aboutAppVersionLabel => 'ZeroClaw バージョン';
 
   @override
-  String get aboutCoreVersionLabel => 'PicoClaw Core バージョン';
+  String get aboutCoreVersionLabel => 'ZeroClaw Core バージョン';
 
   @override
   String get aboutVersionUnavailable => '利用できません';
 
   @override
-  String get picoclawOfficial => 'PicoClaw 公式サイト';
+  String get zeroclawOfficial => 'ZeroClaw 公式サイト';
 
   @override
   String get sipeedOfficial => 'Sipeed 公式サイト';

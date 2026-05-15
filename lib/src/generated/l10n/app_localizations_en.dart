@@ -9,7 +9,7 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
-  String get appTitle => 'PicoClaw UI';
+  String get appTitle => 'ZeroClaw UI';
 
   @override
   String get run => 'Run';
@@ -66,7 +66,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get arguments => 'Arguments';
 
   @override
-  String get argumentsHint => 'e.g. config.json';
+  String get argumentsHint => 'e.g. config.toml';
 
   @override
   String get notStarted => 'Service Not Started';
@@ -201,11 +201,11 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get localModeHint =>
-      '1. Go to Service Config\n2. Turn on Public Mode\n3. Restart the service\n4. Scan QR code to access PicoClaw';
+      '1. Go to Service Config\n2. Turn on Public Mode\n3. Restart the service\n4. Scan QR code to access ZeroClaw';
 
   @override
   String get publicModeHint =>
-      '1. Start the service\n2. Scan QR code to access PicoClaw';
+      '1. Start the service\n2. Scan QR code to access ZeroClaw';
 
   @override
   String get noLogsToExport => 'No logs to export';
@@ -220,7 +220,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get shareLogsText => 'Picoclaw logs';
+  String get shareLogsText => 'ZeroClaw logs';
 
   @override
   String get workspaceDirectory => 'Workspace';
@@ -270,19 +270,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get aboutDescription =>
-      'PicoClaw is a cross-platform Flutter app for managing the PicoClaw service.';
+      'ZeroClaw is a cross-platform Flutter app for managing the ZeroClaw service.';
 
   @override
-  String get aboutAppVersionLabel => 'PicoClaw version';
+  String get aboutAppVersionLabel => 'ZeroClaw version';
 
   @override
-  String get aboutCoreVersionLabel => 'PicoClaw Core version';
+  String get aboutCoreVersionLabel => 'ZeroClaw Core version';
 
   @override
   String get aboutVersionUnavailable => 'Unavailable';
 
   @override
-  String get picoclawOfficial => 'PicoClaw Official';
+  String get zeroclawOfficial => 'ZeroClaw Official';
 
   @override
   String get sipeedOfficial => 'Sipeed Official';

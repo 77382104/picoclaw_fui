@@ -8,7 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import 'device_feedback_models.dart';
-import 'picoclaw_channel.dart';
+import 'zeroclaw_channel.dart';
 
 class FirebaseDeviceReporter {
   static const _prefsInstallIdKey = 'firebase_install_id';
@@ -26,7 +26,7 @@ class FirebaseDeviceReporter {
     final packageInfo = await _readPackageInfo();
     if (Platform.isAndroid) {
       try {
-        final info = await PicoClawChannel.getSafeDeviceInfo();
+        final info = await ZeroClawChannel.getSafeDeviceInfo();
         return {
           'deviceModel': info['deviceModel'] ?? 'unknown',
           'osVersion': info['osVersion'] ?? 'unknown',
@@ -250,7 +250,7 @@ class FirebaseDeviceReporter {
         '[Firebase] To see real-time events, ensure DebugView is enabled:',
       );
       debugPrint(
-        '[Firebase]   adb shell setprop debug.firebase.analytics.app com.sipeed.picoclaw',
+        '[Firebase]   adb shell setprop debug.firebase.analytics.app com.sipeed.zeroclaw',
       );
 
       await markUploaded();

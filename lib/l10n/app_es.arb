@@ -1,6 +1,6 @@
 {
   "@@locale": "es",
-  "appTitle": "PicoClaw UI",
+  "appTitle": "ZeroClaw UI",
   "run": "Ejecutar",
   "stop": "Detener",
   "config": "Config",
@@ -19,7 +19,7 @@
   "browse": "Examinar",
   "pathError": "Ruta inválida",
   "arguments": "Argumentos",
-  "argumentsHint": "ej. config.json",
+  "argumentsHint": "ej. config.toml",
   "notStarted": "Servicio no iniciado",
   "startHint": "Por favor, inicie el servicio desde el panel.",
   "goToDashboard": "Ir al panel",
@@ -60,8 +60,8 @@
   "deviceReportingUploadSucceeded": "Comentarios de compatibilidad del dispositivo activados",
   "deviceReportingUploadFailed": "Comentarios de compatibilidad del dispositivo activados, pero la sincronización de información del dispositivo actual no se completó",
   "deviceReportingDisabled": "Comentarios de compatibilidad del dispositivo desactivados",
-  "localModeHint": "1. Vaya a Configuración del servicio\n2. Active el Modo público\n3. Reinicie el servicio\n4. Escanee el código QR para acceder a PicoClaw",
-  "publicModeHint": "1. Inicie el servicio\n2. Escanee el código QR para acceder a PicoClaw",
+  "localModeHint": "1. Vaya a Configuración del servicio\n2. Active el Modo público\n3. Reinicie el servicio\n4. Escanee el código QR para acceder a ZeroClaw",
+  "publicModeHint": "1. Inicie el servicio\n2. Escanee el código QR para acceder a ZeroClaw",
   "@coreUnknownError": {
     "placeholders": {
       "code": {}
@@ -75,7 +75,7 @@
       "path": {}
     }
   },
-  "shareLogsText": "Registros de Picoclaw",
+  "shareLogsText": "Registros de ZeroClaw",
   "workspaceDirectory": "Espacio de trabajo",
   "logsSavedToMediaLibraryWithName": "Registros guardados en Descargas (biblioteca multimedia de Android): {name}",
   "@logsSavedToMediaLibraryWithName": {
@@ -98,11 +98,11 @@
   "language": "Idioma",
   "selectLanguage": "Seleccionar idioma",
   "about": "Acerca de",
-  "aboutDescription": "PicoClaw es una aplicación Flutter multiplataforma para gestionar el servicio PicoClaw.",
-  "aboutAppVersionLabel": "Versión de PicoClaw",
-  "aboutCoreVersionLabel": "Versión de PicoClaw Core",
+  "aboutDescription": "ZeroClaw es una aplicación Flutter multiplataforma para gestionar el servicio ZeroClaw.",
+  "aboutAppVersionLabel": "Versión de ZeroClaw",
+  "aboutCoreVersionLabel": "Versión de ZeroClaw Core",
   "aboutVersionUnavailable": "No disponible",
-  "picoclawOfficial": "Sitio oficial de PicoClaw",
+  "zeroclawOfficial": "Sitio oficial de ZeroClaw",
   "sipeedOfficial": "Sitio oficial de Sipeed",
   "openLinkFailed": "No se pudo abrir el enlace oficial.",
   "close": "Cerrar"

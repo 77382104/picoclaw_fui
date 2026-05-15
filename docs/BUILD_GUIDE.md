@@ -1,6 +1,6 @@
-# PicoClaw UI 编译与运行指南
+# ZeroClaw UI 编译与运行指南
 
-本指南面向通过 Flutter 编译运行 PicoClaw 控制界面的开发者。
+本指南面向通过 Flutter 编译运行 ZeroClaw 控制界面的开发者。
 
 ## 1. 跨平台依赖要求
 
@@ -40,4 +40,4 @@ sudo apt install libayatana-appindicator3-dev libgtk-3-dev pkg-config
 项目使用标准 ARB 文件管理。若新增语言：
 1. 在 `lib/l10n/` 下创建 `app_xx.arb`。
 2. 运行 `flutter gen-l10n`。
-3. 引用路径：`import 'package:picoclaw_flutter_ui/src/generated/l10n/app_localizations.dart';`
+3. 引用路径：`import 'package:zeroclaw_flutter_ui/src/generated/l10n/app_localizations.dart';`

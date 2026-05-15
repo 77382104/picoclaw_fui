@@ -32,9 +32,9 @@ fun decodedDartDefines(project: Project): Map<String, String> {
 }
 
 val dartDefines = decodedDartDefines(project)
-val analyticsProvider = dartDefines["PICOCLAW_ANALYTICS_PROVIDER"] ?: "firebase"
-val umengAppKey = dartDefines["PICOCLAW_UMENG_APP_KEY"] ?: ""
-val umengChannel = dartDefines["PICOCLAW_UMENG_CHANNEL"] ?: "official"
+val analyticsProvider = dartDefines["ZEROCLAW_ANALYTICS_PROVIDER"] ?: "firebase"
+val umengAppKey = dartDefines["ZEROCLAW_UMENG_APP_KEY"] ?: ""
+val umengChannel = dartDefines["ZEROCLAW_UMENG_CHANNEL"] ?: "official"
 val umengLinkScheme = if (umengAppKey.isNotBlank()) {
     "um.$umengAppKey"
 } else {
@@ -42,14 +42,14 @@ val umengLinkScheme = if (umengAppKey.isNotBlank()) {
 }
 
 // Firebase Configuration from dart-define
-val firebaseAppId = dartDefines["PICOCLAW_FIREBASE_APP_ID"] ?: ""
-val firebaseApiKey = dartDefines["PICOCLAW_FIREBASE_API_KEY"] ?: ""
-val firebaseProjectId = dartDefines["PICOCLAW_FIREBASE_PROJECT_ID"] ?: ""
-val firebaseMessagingSenderId = dartDefines["PICOCLAW_FIREBASE_MESSAGING_SENDER_ID"] ?: ""
-val firebaseStorageBucket = dartDefines["PICOCLAW_FIREBASE_STORAGE_BUCKET"] ?: ""
+val firebaseAppId = dartDefines["ZEROCLAW_FIREBASE_APP_ID"] ?: ""
+val firebaseApiKey = dartDefines["ZEROCLAW_FIREBASE_API_KEY"] ?: ""
+val firebaseProjectId = dartDefines["ZEROCLAW_FIREBASE_PROJECT_ID"] ?: ""
+val firebaseMessagingSenderId = dartDefines["ZEROCLAW_FIREBASE_MESSAGING_SENDER_ID"] ?: ""
+val firebaseStorageBucket = dartDefines["ZEROCLAW_FIREBASE_STORAGE_BUCKET"] ?: ""
 
 android {
-    namespace = "com.sipeed.picoclaw"
+    namespace = "com.sipeed.zeroclaw"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -65,21 +65,21 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.sipeed.picoclaw"
+        applicationId = "com.sipeed.zeroclaw"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        buildConfigField("String", "PICOCLAW_ANALYTICS_PROVIDER", analyticsProvider.toQuotedBuildConfigValue())
-        buildConfigField("String", "PICOCLAW_UMENG_APP_KEY", umengAppKey.toQuotedBuildConfigValue())
-        buildConfigField("String", "PICOCLAW_UMENG_CHANNEL", umengChannel.toQuotedBuildConfigValue())
-        buildConfigField("String", "PICOCLAW_UMENG_LINK_SCHEME", umengLinkScheme.toQuotedBuildConfigValue())
+        buildConfigField("String", "ZEROCLAW_ANALYTICS_PROVIDER", analyticsProvider.toQuotedBuildConfigValue())
+        buildConfigField("String", "ZEROCLAW_UMENG_APP_KEY", umengAppKey.toQuotedBuildConfigValue())
+        buildConfigField("String", "ZEROCLAW_UMENG_CHANNEL", umengChannel.toQuotedBuildConfigValue())
+        buildConfigField("String", "ZEROCLAW_UMENG_LINK_SCHEME", umengLinkScheme.toQuotedBuildConfigValue())
         // Pass values to AndroidManifest.xml via manifestPlaceholders
-        manifestPlaceholders["PICOCLAW_UMENG_APP_KEY"] = umengAppKey
-        manifestPlaceholders["PICOCLAW_UMENG_CHANNEL"] = umengChannel
-        manifestPlaceholders["PICOCLAW_UMENG_LINK_SCHEME"] = umengLinkScheme
+        manifestPlaceholders["ZEROCLAW_UMENG_APP_KEY"] = umengAppKey
+        manifestPlaceholders["ZEROCLAW_UMENG_CHANNEL"] = umengChannel
+        manifestPlaceholders["ZEROCLAW_UMENG_LINK_SCHEME"] = umengLinkScheme
     }
 
     signingConfigs {
@@ -122,12 +122,12 @@ android {
         buildConfig = true
     }
 
-    // jniLibs 打包配置：libpicoclaw*.so 是 Go 静态链接的可执行文件
+    // jniLibs 打包配置：libzeroclaw*.so 是 Go 静态链接的可执行文件
     packaging {
         jniLibs {
-            // 不要 strip libpicoclaw*.so（它们不是标准动态库）
-            keepDebugSymbols += "**/libpicoclaw.so"
-            keepDebugSymbols += "**/libpicoclaw-web.so"
+            // 不要 strip libzeroclaw*.so（它们不是标准动态库）
+            keepDebugSymbols += "**/libzeroclaw.so"
+            keepDebugSymbols += "**/libzeroclaw-web.so"
         }
     }
 }

@@ -1,7 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:picoclaw_flutter_ui/src/native/desktop_core_service_adapter.dart';
+import 'package:zeroclaw_flutter_ui/src/native/desktop_core_service_adapter.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -35,13 +35,13 @@ void main() {
       }
 
       final corePath = await writeExecutable(
-        'picoclaw',
-        "printf '\\033[36mPicoClaw Banner\\033[0m\\n'\n"
+        'zeroclaw',
+        "printf '\\033[36mZeroClaw Banner\\033[0m\\n'\n"
             "printf 'version: 0.24.1-beta.2+build.7\\n'",
       );
 
       final adapter = DesktopCoreServiceAdapter(
-        binaryName: 'picoclaw',
+        binaryName: 'zeroclaw',
         port: 18800,
         configuredPath: corePath,
       );
@@ -57,14 +57,14 @@ void main() {
         return;
       }
 
-      await writeExecutable('picoclaw', "printf '0.24.1\\n'");
+      await writeExecutable('zeroclaw', "printf '0.24.1\\n'");
       final launcherPath = await writeExecutable(
-        'picoclaw-launcher',
+        'zeroclaw-launcher',
         "printf 'launcher 9.9.9\\n'",
       );
 
       final adapter = DesktopCoreServiceAdapter(
-        binaryName: 'picoclaw',
+        binaryName: 'zeroclaw',
         port: 18800,
         configuredPath: launcherPath,
       );

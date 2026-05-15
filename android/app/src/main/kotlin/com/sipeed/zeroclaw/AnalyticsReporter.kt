@@ -1,4 +1,4 @@
-package com.sipeed.picoclaw
+package com.sipeed.zeroclaw
 
 import android.content.Context
 import android.net.ConnectivityManager
@@ -10,6 +10,7 @@ import com.umeng.analytics.MobclickAgent
 import com.umeng.commonsdk.UMConfigure
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.text.lowercase
 
 object AnalyticsReporter {
     private const val DEVICE_REPORT_EVENT = "device_feedback_report"
@@ -17,13 +18,13 @@ object AnalyticsReporter {
     private var initError: String? = null
 
     private val provider: String
-        get() = BuildConfig.PICOCLAW_ANALYTICS_PROVIDER.lowercase()
+        get() = BuildConfig.ZEROCLAW_ANALYTICS_PROVIDER.lowercase()
 
     private val umengAppKey: String
-        get() = BuildConfig.PICOCLAW_UMENG_APP_KEY
+        get() = BuildConfig.ZEROCLAW_UMENG_APP_KEY
 
     private val umengChannel: String
-        get() = BuildConfig.PICOCLAW_UMENG_CHANNEL.ifBlank { "official" }
+        get() = BuildConfig.ZEROCLAW_UMENG_CHANNEL.ifBlank { "official" }
 
     private fun isUmengProviderEnabled(): Boolean {
         val enabled = provider == "umeng" && umengAppKey.isNotBlank()

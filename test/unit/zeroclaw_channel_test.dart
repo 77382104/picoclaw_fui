@@ -1,11 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:picoclaw_flutter_ui/src/core/picoclaw_channel.dart';
+import 'package:zeroclaw_flutter_ui/src/core/zeroclaw_channel.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  const channel = MethodChannel('com.sipeed.picoclaw/picoclaw');
+  const channel = MethodChannel('com.sipeed.zeroclaw/zeroclaw');
 
   tearDown(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
@@ -19,7 +19,7 @@ void main() {
           return null;
         });
 
-    expect(await PicoClawChannel.getCoreVersion(), '0.24.1');
+    expect(await ZeroClawChannel.getCoreVersion(), '0.24.1');
   });
 
   test('getCoreVersion falls back to unknown on native failure', () async {
@@ -28,7 +28,7 @@ void main() {
           throw PlatformException(code: 'ERR', message: 'boom');
         });
 
-    expect(await PicoClawChannel.getCoreVersion(), 'unknown');
+    expect(await ZeroClawChannel.getCoreVersion(), 'unknown');
   });
 
   test('getCoreVersion maps blank or null native values to unknown', () async {
@@ -38,13 +38,13 @@ void main() {
           return null;
         });
 
-    expect(await PicoClawChannel.getCoreVersion(), 'unknown');
+    expect(await ZeroClawChannel.getCoreVersion(), 'unknown');
 
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, (call) async {
           return null;
         });
 
-    expect(await PicoClawChannel.getCoreVersion(), 'unknown');
+    expect(await ZeroClawChannel.getCoreVersion(), 'unknown');
   });
 }

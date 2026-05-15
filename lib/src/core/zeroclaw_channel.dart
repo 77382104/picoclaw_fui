@@ -1,12 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-/// PicoClaw 原生 MethodChannel 客户端。
+/// ZeroClaw 原生 MethodChannel 客户端。
 /// 仅在 Android 平台可用，用于与 Kotlin 原生服务层通信。
-class PicoClawChannel {
-  static const _channel = MethodChannel('com.sipeed.picoclaw/picoclaw');
+class ZeroClawChannel {
+  static const _channel = MethodChannel('com.sipeed.zeroclaw/zeroclaw');
 
-  /// 启动 PicoClaw 前台服务
+  /// 启动 ZeroClaw 前台服务
   static Future<bool> startService({int port = 18800, String args = ''}) async {
     final result = await _channel.invokeMethod<bool>('startService', {
       'port': port,
@@ -15,7 +15,7 @@ class PicoClawChannel {
     return result ?? false;
   }
 
-  /// 停止 PicoClaw 前台服务
+  /// 停止 ZeroClaw 前台服务
   static Future<bool> stopService() async {
     final result = await _channel.invokeMethod<bool>('stopService');
     return result ?? false;
@@ -37,13 +37,13 @@ class PicoClawChannel {
     return Map<String, dynamic>.from(result);
   }
 
-  /// 读取 config.json 内容
+  /// 读取 config.toml 内容
   static Future<String> getConfig() async {
     final result = await _channel.invokeMethod<String>('getConfig');
     return result ?? '';
   }
 
-  /// 保存 config.json 内容
+  /// 保存 config.toml 内容
   static Future<bool> saveConfig(String content) async {
     final result = await _channel.invokeMethod<bool>('saveConfig', {
       'content': content,
@@ -81,15 +81,15 @@ class PicoClawChannel {
     }
   }
 
-  /// 获取 config.json 文件路径
+  /// 获取 config.toml 文件路径
   static Future<String> getConfigPath() async {
     final result = await _channel.invokeMethod<String>('getConfigPath');
     return result ?? '';
   }
 
-  /// 获取 Pico Channel token
-  static Future<String> getPicoToken() async {
-    final result = await _channel.invokeMethod<String>('getPicoToken');
+  /// 获取 Runtime Channel token
+  static Future<String> getRuntimeToken() async {
+    final result = await _channel.invokeMethod<String>('getRuntimeToken');
     return result ?? '';
   }
 
@@ -113,9 +113,9 @@ class PicoClawChannel {
   static Future<Map<String, dynamic>> uploadUmengDeviceReport(
     Map<String, Object?> payload,
   ) async {
-    debugPrint('[PicoClawChannel] === uploadUmengDeviceReport START ===');
+    debugPrint('[ZeroClawChannel] === uploadUmengDeviceReport START ===');
     debugPrint(
-      '[PicoClawChannel] Calling native method with payload keys: ${payload.keys.toList()}',
+      '[ZeroClawChannel] Calling native method with payload keys: ${payload.keys.toList()}',
     );
 
     try {
@@ -123,10 +123,10 @@ class PicoClawChannel {
           .invokeMethod<Map>('uploadUmengDeviceReport', payload)
           .timeout(const Duration(seconds: 8));
 
-      debugPrint('[PicoClawChannel] Native method returned');
+      debugPrint('[ZeroClawChannel] Native method returned');
 
       if (result == null) {
-        debugPrint('[PicoClawChannel] ERROR: Native returned null');
+        debugPrint('[ZeroClawChannel] ERROR: Native returned null');
         return const {
           'success': false,
           'message': 'No response from native Umeng bridge.',
@@ -135,13 +135,13 @@ class PicoClawChannel {
 
       final mappedResult = Map<String, dynamic>.from(result);
       debugPrint(
-        '[PicoClawChannel] Result: success=${mappedResult['success']}, message=${mappedResult['message']}',
+        '[ZeroClawChannel] Result: success=${mappedResult['success']}, message=${mappedResult['message']}',
       );
-      debugPrint('[PicoClawChannel] === uploadUmengDeviceReport END ===');
+      debugPrint('[ZeroClawChannel] === uploadUmengDeviceReport END ===');
       return mappedResult;
     } catch (e) {
-      debugPrint('[PicoClawChannel] ERROR: Exception caught: $e');
-      debugPrint('[PicoClawChannel] === uploadUmengDeviceReport FAILED ===');
+      debugPrint('[ZeroClawChannel] ERROR: Exception caught: $e');
+      debugPrint('[ZeroClawChannel] === uploadUmengDeviceReport FAILED ===');
       return {'success': false, 'message': 'Exception: $e'};
     }
   }

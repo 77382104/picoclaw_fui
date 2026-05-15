@@ -1,11 +1,11 @@
-# PicoClaw Flutter UI
+# ZeroClaw Flutter UI
 
-Une interface utilisateur moderne et multiplateforme pour gérer le service `PicoClaw`. Conçue pour la clarté, l'accessibilité, le contraste élevé et la visualisation adaptée à la télévision/à la télécommande.
+Une interface utilisateur moderne et multiplateforme pour gérer le service `ZeroClaw`. Conçue pour la clarté, l'accessibilité, le contraste élevé et la visualisation adaptée à la télévision/à la télécommande.
 
 ![Image d'aperçu](docs/screenshots/main.png)
 ## 📥 Téléchargement et démarrage
 
-Obtenez la dernière version depuis [Releases](https://github.com/sipeed/picoclaw_fui/releases/latest):
+Obtenez la dernière version depuis [Releases](https://github.com/sipeed/zeroclaw_fui/releases/latest):
 
 | Plateforme | Format | Cœur inclus |
 |------------|--------|-------------|
@@ -50,7 +50,7 @@ Obtenez la dernière version depuis [Releases](https://github.com/sipeed/picocla
 ### Prérequis
 
 - **Flutter SDK** (chaîne stable)
-- **Binaire cœur PicoClaw** (téléchargé via le script assistant)
+- **Binaire cœur ZeroClaw** (téléchargé via le script assistant)
 - Exigences spécifiques à la plateforme :
   - **Windows**: Visual Studio 2022 avec "Desktop development with C++"
   - **Linux**: `libayatana-appindicator3-dev libgtk-3-dev pkg-config`
@@ -58,14 +58,14 @@ Obtenez la dernière version depuis [Releases](https://github.com/sipeed/picocla
 
 ### Étapes de construction
 
-La construction nécessite **deux étapes** : d'abord télécharger le binaire cœur `PicoClaw`, puis compiler l'application Flutter.
+La construction nécessite **deux étapes** : d'abord télécharger le binaire cœur `ZeroClaw`, puis compiler l'application Flutter.
 
 ```bash
 # 1. Installer les dépendances
 flutter pub get
 
-# 2. Télécharger le cœur picoclaw vers app/bin/
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin
+# 2. Télécharger le cœur zeroclaw vers app/bin/
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin
 
 # 3. Construire et exécuter (exemple pour Windows)
 flutter run -d windows
@@ -75,24 +75,24 @@ flutter run -d windows
 
 ```bash
 # Windows
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
 flutter build windows --release
 
 # macOS (binaire universel à partir des deux architectures)
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
 mkdir -p app/bin
-for bin in picoclaw picoclaw-launcher; do
+for bin in zeroclaw zeroclaw-launcher; do
   lipo -create "app/bin_arm64/$bin" "app/bin_x86_64/$bin" -output "app/bin/$bin" 2>/dev/null || cp "app/bin_arm64/$bin" "app/bin/$bin"
 done
 flutter build macos --release
 
 # Linux
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
 flutter build linux --release
 
 # Android (cœur intégré dans APK/AAB via --install-to-build)
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
 flutter build appbundle --release --target-platform android-arm,android-arm64
 flutter build apk --release --target-platform android-arm,android-arm64
 ```
@@ -103,7 +103,7 @@ Pour les exigences détaillées par plateforme, consultez [docs/BUILD_GUIDE.md](
 
 ## 🔧 Assistant du binaire cœur
 
-Le script `tools/fetch_core_local.dart` télécharge le binaire cœur `picoclaw` depuis GitHub Releases :
+Le script `tools/fetch_core_local.dart` télécharge le binaire cœur `zeroclaw` depuis GitHub Releases :
 
 ```bash
 # Par défaut : télécharger pour la plateforme hôte
@@ -111,7 +111,7 @@ dart run tools/fetch_core_local.dart
 
 # Spécifier explicitement la plateforme et l'architecture
 dart run tools/fetch_core_local.dart \
-    --repo sipeed/picoclaw \
+    --repo sipeed/zeroclaw \
     --tag latest \
     --out-dir app/bin \
     --platform windows \
@@ -122,7 +122,7 @@ dart run tools/fetch_core_local.dart \
 ```
 
 **Options :**
-- `--repo` — Dépôt GitHub (par défaut : `sipeed/picoclaw`)
+- `--repo` — Dépôt GitHub (par défaut : `sipeed/zeroclaw`)
 - `--tag` — Tag de release (par défaut : `latest`)
 - `--platform` — `windows`, `macos`, `linux`, `android`
 - `--arch` — `x86_64`, `arm64` (requis quand `--platform` est défini)

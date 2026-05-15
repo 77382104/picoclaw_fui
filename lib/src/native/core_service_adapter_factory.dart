@@ -15,7 +15,7 @@ class CoreServiceAdapterFactory {
     }
     return DesktopCoreServiceAdapter(
       binaryName:
-          binaryName ?? (Platform.isWindows ? 'picoclaw.exe' : 'picoclaw'),
+          binaryName ?? (Platform.isWindows ? 'zeroclaw.exe' : 'zeroclaw'),
       port: port,
       configuredPath: configuredPath,
     );

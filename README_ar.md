@@ -1,11 +1,11 @@
-# واجهة PicoClaw الرسومية
+# واجهة ZeroClaw الرسومية
 
-واجهة مستخدم عصرية ومتعددة المنصات لإدارة خدمة `PicoClaw`. مصممة للوضوح وإمكانية الوصول والتباين العالي ومشاهدة صديقة للتلفزيون/الريموت.
+واجهة مستخدم عصرية ومتعددة المنصات لإدارة خدمة `ZeroClaw`. مصممة للوضوح وإمكانية الوصول والتباين العالي ومشاهدة صديقة للتلفزيون/الريموت.
 
 ![صورة المعاينة](docs/screenshots/main.png)
 ## 📥 التحميل والبدء
 
-احصل على أحدث إصدار من [Releases](https://github.com/sipeed/picoclaw_fui/releases/latest):
+احصل على أحدث إصدار من [Releases](https://github.com/sipeed/zeroclaw_fui/releases/latest):
 
 | النظام | التنسيق | النواة مضمنة |
 |--------|---------|-------------|
@@ -50,7 +50,7 @@
 ### المتطلبات المسبقة
 
 - **Flutter SDK** (القناة المستقرة)
-- **نواة PicoClaw** (يتم تحميلها عبر سكريبت مساعد)
+- **نواة ZeroClaw** (يتم تحميلها عبر سكريبت مساعد)
 - متطلبات خاصة بالمنصة:
   - **Windows**: Visual Studio 2022 مع "Desktop development with C++"
   - **Linux**: `libayatana-appindicator3-dev libgtk-3-dev pkg-config`
@@ -58,14 +58,14 @@
 
 ### خطوات البناء
 
-يتطلب البناء **خطوتين**: أولاً تحميل نواة `PicoClaw`، ثم تجميع تطبيق Flutter.
+يتطلب البناء **خطوتين**: أولاً تحميل نواة `ZeroClaw`، ثم تجميع تطبيق Flutter.
 
 ```bash
 # 1. تثبيت التبعيات
 flutter pub get
 
-# 2. تحميل نواة picoclaw إلى app/bin/
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin
+# 2. تحميل نواة zeroclaw إلى app/bin/
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin
 
 # 3. البناء والتشغيل (مثال لـ Windows)
 flutter run -d windows
@@ -75,24 +75,24 @@ flutter run -d windows
 
 ```bash
 # Windows
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
 flutter build windows --release
 
 # macOS (ثنائي شامل من كلتا البنيتين)
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
 mkdir -p app/bin
-for bin in picoclaw picoclaw-launcher; do
+for bin in zeroclaw zeroclaw-launcher; do
   lipo -create "app/bin_arm64/$bin" "app/bin_x86_64/$bin" -output "app/bin/$bin" 2>/dev/null || cp "app/bin_arm64/$bin" "app/bin/$bin"
 done
 flutter build macos --release
 
 # Linux
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
 flutter build linux --release
 
 # Android (النواة مضمنة في APK/AAB عبر --install-to-build)
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
 flutter build appbundle --release --target-platform android-arm,android-arm64
 flutter build apk --release --target-platform android-arm,android-arm64
 ```
@@ -103,7 +103,7 @@ flutter build apk --release --target-platform android-arm,android-arm64
 
 ## 🔧 مساعد النواة
 
-سكريبت `tools/fetch_core_local.dart` يحمّل نواة `picoclaw` من إصدارات GitHub:
+سكريبت `tools/fetch_core_local.dart` يحمّل نواة `zeroclaw` من إصدارات GitHub:
 
 ```bash
 # افتراضي: تحميل لمنصة المضيف
@@ -111,7 +111,7 @@ dart run tools/fetch_core_local.dart
 
 # تحديد المنصة والبنية صراحة
 dart run tools/fetch_core_local.dart \
-    --repo sipeed/picoclaw \
+    --repo sipeed/zeroclaw \
     --tag latest \
     --out-dir app/bin \
     --platform windows \
@@ -122,7 +122,7 @@ dart run tools/fetch_core_local.dart \
 ```
 
 **الخيارات:**
-- `--repo` — مستودع GitHub (افتراضي: `sipeed/picoclaw`)
+- `--repo` — مستودع GitHub (افتراضي: `sipeed/zeroclaw`)
 - `--tag` — وسم الإصدار (افتراضي: `latest`)
 - `--platform` — `windows`, `macos`, `linux`, `android`
 - `--arch` — `x86_64`, `arm64` (مطلوب عند تحديد `--platform`)

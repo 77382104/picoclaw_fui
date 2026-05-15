@@ -1,14 +1,13 @@
-package com.sipeed.picoclaw
+package com.sipeed.zeroclaw
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import io.flutter.app.FlutterApplication
 
-class PicoClawApp : FlutterApplication() {
-
+class ZeroClawApp : FlutterApplication() {
     companion object {
-        const val CHANNEL_ID = "picoclaw_service"
-        const val CHANNEL_NAME = "PicoClaw Service"
+        const val CHANNEL_ID = "zeroclaw_service"
+        const val CHANNEL_NAME = "ZeroClaw Service"
     }
 
     override fun onCreate() {
@@ -23,7 +22,7 @@ class PicoClawApp : FlutterApplication() {
             CHANNEL_NAME,
             NotificationManager.IMPORTANCE_LOW
         ).apply {
-            description = "PicoClaw AI Assistant background service"
+            description = "ZeroClaw background service"
             setShowBadge(false)
         }
 

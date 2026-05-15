@@ -1,4 +1,4 @@
-package com.sipeed.picoclaw
+package com.sipeed.zeroclaw
 
 import android.content.Intent
 import android.net.Uri
@@ -15,7 +15,7 @@ class MainActivity : FlutterActivity() {
         private const val TAG = "MainActivity"
     }
 
-    private var methodChannel: PicoClawMethodChannel? = null
+    private var methodChannel: RuntimeMethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -24,7 +24,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        methodChannel = PicoClawMethodChannel(this, flutterEngine)
+        methodChannel = RuntimeMethodChannel(this, flutterEngine)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -61,7 +61,7 @@ class MainActivity : FlutterActivity() {
 
     private fun logIncomingIntent(intent: Intent?) {
         val data = intent?.data ?: return
-        if (data.scheme == BuildConfig.PICOCLAW_UMENG_LINK_SCHEME) {
+        if (data.scheme == BuildConfig.ZEROCLAW_UMENG_LINK_SCHEME) {
             Log.i(TAG, "Received Umeng link: $data")
         }
     }

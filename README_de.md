@@ -1,11 +1,11 @@
-# PicoClaw Flutter UI
+# ZeroClaw Flutter UI
 
-Eine moderne plattformübergreifende Benutzeroberfläche zur Verwaltung des `PicoClaw`-Dienstes. Entwickelt für Klarheit, Barrierefreiheit, hohen Kontrast und TV-freundliche Anzeige.
+Eine moderne plattformübergreifende Benutzeroberfläche zur Verwaltung des `ZeroClaw`-Dienstes. Entwickelt für Klarheit, Barrierefreiheit, hohen Kontrast und TV-freundliche Anzeige.
 
 ![Vorschaubild](docs/screenshots/main.png)
 ## 📥 Herunterladen und loslegen
 
-Laden Sie die neueste Version von [Releases](https://github.com/sipeed/picoclaw_fui/releases/latest) herunter:
+Laden Sie die neueste Version von [Releases](https://github.com/sipeed/zeroclaw_fui/releases/latest) herunter:
 
 | Plattform | Format | Kernpaket enthalten |
 |-----------|--------|-------------------|
@@ -50,7 +50,7 @@ Laden Sie die neueste Version von [Releases](https://github.com/sipeed/picoclaw_
 ### Voraussetzungen
 
 - **Flutter SDK** (stabiler Kanal)
-- **PicoClaw-Kernbinärdatei** (über Hilfsskript heruntergeladen)
+- **ZeroClaw-Kernbinärdatei** (über Hilfsskript heruntergeladen)
 - Plattformspezifische Anforderungen:
   - **Windows**: Visual Studio 2022 mit "Desktop development with C++"
   - **Linux**: `libayatana-appindicator3-dev libgtk-3-dev pkg-config`
@@ -58,14 +58,14 @@ Laden Sie die neueste Version von [Releases](https://github.com/sipeed/picoclaw_
 
 ### Bauschritte
 
-Der Build erfordert **zwei Schritte**: Zuerst laden Sie die `PicoClaw`-Kernbinärdatei herunter, dann kompilieren Sie die Flutter-App.
+Der Build erfordert **zwei Schritte**: Zuerst laden Sie die `ZeroClaw`-Kernbinärdatei herunter, dann kompilieren Sie die Flutter-App.
 
 ```bash
 # 1. Abhängigkeiten installieren
 flutter pub get
 
-# 2. picoclaw-Kern nach app/bin/ herunterladen
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin
+# 2. zeroclaw-Kern nach app/bin/ herunterladen
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin
 
 # 3. Build und Ausführung (Beispiel für Windows)
 flutter run -d windows
@@ -75,24 +75,24 @@ flutter run -d windows
 
 ```bash
 # Windows
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
 flutter build windows --release
 
 # macOS (universelle Binärdatei aus beiden Architekturen)
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
 mkdir -p app/bin
-for bin in picoclaw picoclaw-launcher; do
+for bin in zeroclaw zeroclaw-launcher; do
   lipo -create "app/bin_arm64/$bin" "app/bin_x86_64/$bin" -output "app/bin/$bin" 2>/dev/null || cp "app/bin_arm64/$bin" "app/bin/$bin"
 done
 flutter build macos --release
 
 # Linux
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
 flutter build linux --release
 
 # Android (Kern in APK/AAB gebündelt über --install-to-build)
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
 flutter build appbundle --release --target-platform android-arm,android-arm64
 flutter build apk --release --target-platform android-arm,android-arm64
 ```
@@ -103,7 +103,7 @@ Detaillierte Plattformanforderungen finden Sie unter [docs/BUILD_GUIDE.md](docs/
 
 ## 🔧 Kernbinär-Helfer
 
-Das Skript `tools/fetch_core_local.dart` lädt die `picoclaw`-Kernbinärdatei von GitHub Releases herunter:
+Das Skript `tools/fetch_core_local.dart` lädt die `zeroclaw`-Kernbinärdatei von GitHub Releases herunter:
 
 ```bash
 # Standard: für Host-Plattform herunterladen
@@ -111,7 +111,7 @@ dart run tools/fetch_core_local.dart
 
 # Plattform und Architektur explizit angeben
 dart run tools/fetch_core_local.dart \
-    --repo sipeed/picoclaw \
+    --repo sipeed/zeroclaw \
     --tag latest \
     --out-dir app/bin \
     --platform windows \
@@ -122,7 +122,7 @@ dart run tools/fetch_core_local.dart \
 ```
 
 **Optionen:**
-- `--repo` — GitHub-Repository (Standard: `sipeed/picoclaw`)
+- `--repo` — GitHub-Repository (Standard: `sipeed/zeroclaw`)
 - `--tag` — Release-Tag (Standard: `latest`)
 - `--platform` — `windows`, `macos`, `linux`, `android`
 - `--arch` — `x86_64`, `arm64` (erforderlich wenn `--platform` gesetzt ist)

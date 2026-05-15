@@ -121,7 +121,7 @@ abstract class AppLocalizations {
   /// The title of the application
   ///
   /// In en, this message translates to:
-  /// **'PicoClaw UI'**
+  /// **'ZeroClaw UI'**
   String get appTitle;
 
   /// No description provided for @run.
@@ -235,7 +235,7 @@ abstract class AppLocalizations {
   /// No description provided for @argumentsHint.
   ///
   /// In en, this message translates to:
-  /// **'e.g. config.json'**
+  /// **'e.g. config.toml'**
   String get argumentsHint;
 
   /// No description provided for @notStarted.
@@ -481,13 +481,13 @@ abstract class AppLocalizations {
   /// No description provided for @localModeHint.
   ///
   /// In en, this message translates to:
-  /// **'1. Go to Service Config\n2. Turn on Public Mode\n3. Restart the service\n4. Scan QR code to access PicoClaw'**
+  /// **'1. Go to Service Config\n2. Turn on Public Mode\n3. Restart the service\n4. Scan QR code to access ZeroClaw'**
   String get localModeHint;
 
   /// No description provided for @publicModeHint.
   ///
   /// In en, this message translates to:
-  /// **'1. Start the service\n2. Scan QR code to access PicoClaw'**
+  /// **'1. Start the service\n2. Scan QR code to access ZeroClaw'**
   String get publicModeHint;
 
   /// No description provided for @noLogsToExport.
@@ -511,7 +511,7 @@ abstract class AppLocalizations {
   /// No description provided for @shareLogsText.
   ///
   /// In en, this message translates to:
-  /// **'Picoclaw logs'**
+  /// **'ZeroClaw logs'**
   String get shareLogsText;
 
   /// No description provided for @workspaceDirectory.
@@ -595,19 +595,19 @@ abstract class AppLocalizations {
   /// No description provided for @aboutDescription.
   ///
   /// In en, this message translates to:
-  /// **'PicoClaw is a cross-platform Flutter app for managing the PicoClaw service.'**
+  /// **'ZeroClaw is a cross-platform Flutter app for managing the ZeroClaw service.'**
   String get aboutDescription;
 
   /// No description provided for @aboutAppVersionLabel.
   ///
   /// In en, this message translates to:
-  /// **'PicoClaw version'**
+  /// **'ZeroClaw version'**
   String get aboutAppVersionLabel;
 
   /// No description provided for @aboutCoreVersionLabel.
   ///
   /// In en, this message translates to:
-  /// **'PicoClaw Core version'**
+  /// **'ZeroClaw Core version'**
   String get aboutCoreVersionLabel;
 
   /// No description provided for @aboutVersionUnavailable.
@@ -616,11 +616,11 @@ abstract class AppLocalizations {
   /// **'Unavailable'**
   String get aboutVersionUnavailable;
 
-  /// No description provided for @picoclawOfficial.
+  /// No description provided for @zeroclawOfficial.
   ///
   /// In en, this message translates to:
-  /// **'PicoClaw Official'**
-  String get picoclawOfficial;
+  /// **'ZeroClaw Official'**
+  String get zeroclawOfficial;
 
   /// No description provided for @sipeedOfficial.
   ///

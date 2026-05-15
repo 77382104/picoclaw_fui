@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:picoclaw_flutter_ui/src/core/device_feedback_models.dart';
-import 'package:picoclaw_flutter_ui/src/core/firebase_device_reporter.dart';
-import 'package:picoclaw_flutter_ui/src/core/umeng_device_reporter.dart';
+import 'package:zeroclaw_flutter_ui/src/core/device_feedback_models.dart';
+import 'package:zeroclaw_flutter_ui/src/core/firebase_device_reporter.dart';
+import 'package:zeroclaw_flutter_ui/src/core/umeng_device_reporter.dart';
 
 void main() {
   final snapshot = DeviceTelemetrySnapshot(
@@ -46,7 +46,7 @@ void main() {
       installId: 'install-456',
       deviceInfo: const {
         'platform': 'android',
-        'deviceModel': 'PicoClaw',
+        'deviceModel': 'ZeroClaw',
         'systemVersion': 'Android 15',
       },
       updatedAt: '2026-04-23T12:00:00.000Z',

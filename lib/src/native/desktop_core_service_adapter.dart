@@ -28,8 +28,8 @@ class DesktopCoreServiceAdapter implements CoreServiceAdapter {
 
   bool _isLauncherPath(String path) {
     final baseName = p.basename(path).toLowerCase();
-    return baseName == 'picoclaw-launcher' ||
-        baseName == 'picoclaw-launcher.exe';
+    return baseName == 'zeroclaw-launcher' ||
+        baseName == 'zeroclaw-launcher.exe';
   }
 
   String? _extractSemanticVersion(String output) {
@@ -50,8 +50,8 @@ class DesktopCoreServiceAdapter implements CoreServiceAdapter {
   }) async {
     if (preferLauncher) {
       final launcherCandidates = [
-        p.join(dir, 'picoclaw-launcher'),
-        p.join(dir, 'picoclaw-launcher.exe'),
+        p.join(dir, 'zeroclaw-launcher'),
+        p.join(dir, 'zeroclaw-launcher.exe'),
       ];
       for (final cand in launcherCandidates) {
         if (await File(cand).exists()) return cand;

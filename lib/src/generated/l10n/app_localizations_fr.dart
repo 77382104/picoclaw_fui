@@ -9,7 +9,7 @@ class AppLocalizationsFr extends AppLocalizations {
   AppLocalizationsFr([String locale = 'fr']) : super(locale);
 
   @override
-  String get appTitle => 'PicoClaw UI';
+  String get appTitle => 'ZeroClaw UI';
 
   @override
   String get run => 'Exécuter';
@@ -66,7 +66,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get arguments => 'Arguments';
 
   @override
-  String get argumentsHint => 'ex. config.json';
+  String get argumentsHint => 'ex. config.toml';
 
   @override
   String get notStarted => 'Service non démarré';
@@ -206,11 +206,11 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get localModeHint =>
-      '1. Accédez à la configuration du service\n2. Activez le mode public\n3. Redémarrez le service\n4. Scannez le code QR pour accéder à PicoClaw';
+      '1. Accédez à la configuration du service\n2. Activez le mode public\n3. Redémarrez le service\n4. Scannez le code QR pour accéder à ZeroClaw';
 
   @override
   String get publicModeHint =>
-      '1. Démarrez le service\n2. Scannez le code QR pour accéder à PicoClaw';
+      '1. Démarrez le service\n2. Scannez le code QR pour accéder à ZeroClaw';
 
   @override
   String get noLogsToExport => 'Aucun journal à exporter';
@@ -225,7 +225,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get shareLogsText => 'Journaux Picoclaw';
+  String get shareLogsText => 'Journaux ZeroClaw';
 
   @override
   String get workspaceDirectory => 'Espace de travail';
@@ -275,19 +275,19 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get aboutDescription =>
-      'PicoClaw est une application Flutter multiplateforme pour gérer le service PicoClaw.';
+      'ZeroClaw est une application Flutter multiplateforme pour gérer le service ZeroClaw.';
 
   @override
-  String get aboutAppVersionLabel => 'Version de PicoClaw';
+  String get aboutAppVersionLabel => 'Version de ZeroClaw';
 
   @override
-  String get aboutCoreVersionLabel => 'Version de PicoClaw Core';
+  String get aboutCoreVersionLabel => 'Version de ZeroClaw Core';
 
   @override
   String get aboutVersionUnavailable => 'Indisponible';
 
   @override
-  String get picoclawOfficial => 'Site officiel de PicoClaw';
+  String get zeroclawOfficial => 'Site officiel de ZeroClaw';
 
   @override
   String get sipeedOfficial => 'Site officiel de Sipeed';

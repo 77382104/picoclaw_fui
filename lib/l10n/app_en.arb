@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "appTitle": "PicoClaw UI",
+  "appTitle": "ZeroClaw UI",
   "@appTitle": {
     "description": "The title of the application"
   },
@@ -22,7 +22,7 @@
   "browse": "Browse",
   "pathError": "Invalid Path",
   "arguments": "Arguments",
-  "argumentsHint": "e.g. config.json",
+  "argumentsHint": "e.g. config.toml",
   "notStarted": "Service Not Started",
   "startHint": "Please start the service from the dashboard first.",
   "goToDashboard": "Go to Dashboard"
@@ -65,8 +65,8 @@
   "deviceReportingUploadSucceeded": "Device compatibility feedback is on",
   "deviceReportingUploadFailed": "Device compatibility feedback is on, but the current device-info sync did not complete",
   "deviceReportingDisabled": "Device compatibility feedback is off",
-  "localModeHint": "1. Go to Service Config\n2. Turn on Public Mode\n3. Restart the service\n4. Scan QR code to access PicoClaw",
-  "publicModeHint": "1. Start the service\n2. Scan QR code to access PicoClaw",
+  "localModeHint": "1. Go to Service Config\n2. Turn on Public Mode\n3. Restart the service\n4. Scan QR code to access ZeroClaw",
+  "publicModeHint": "1. Start the service\n2. Scan QR code to access ZeroClaw",
   "@coreUnknownError": {
     "placeholders": {
       "code": {}
@@ -82,7 +82,7 @@
       "path": {}
     }
   },
-  "shareLogsText": "Picoclaw logs",
+  "shareLogsText": "ZeroClaw logs",
   "workspaceDirectory": "Workspace"
   ,
   "logsSavedToMediaLibraryWithName": "Logs saved to Downloads (Android media library): {name}",
@@ -106,11 +106,11 @@
   "language": "Language",
   "selectLanguage": "Select Language",
   "about": "About",
-  "aboutDescription": "PicoClaw is a cross-platform Flutter app for managing the PicoClaw service.",
-  "aboutAppVersionLabel": "PicoClaw version",
-  "aboutCoreVersionLabel": "PicoClaw Core version",
+  "aboutDescription": "ZeroClaw is a cross-platform Flutter app for managing the ZeroClaw service.",
+  "aboutAppVersionLabel": "ZeroClaw version",
+  "aboutCoreVersionLabel": "ZeroClaw Core version",
   "aboutVersionUnavailable": "Unavailable",
-  "picoclawOfficial": "PicoClaw Official",
+  "zeroclawOfficial": "ZeroClaw Official",
   "sipeedOfficial": "Sipeed Official",
   "openLinkFailed": "Couldn't open the official link.",
   "close": "Close"

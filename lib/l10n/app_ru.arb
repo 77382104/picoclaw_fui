@@ -1,6 +1,6 @@
 {
   "@@locale": "ru",
-  "appTitle": "PicoClaw UI",
+  "appTitle": "ZeroClaw UI",
   "run": "Запустить",
   "stop": "Остановить",
   "config": "Конфиг",
@@ -19,7 +19,7 @@
   "browse": "Обзор",
   "pathError": "Неверный путь",
   "arguments": "Аргументы",
-  "argumentsHint": "напр. config.json",
+  "argumentsHint": "напр. config.toml",
   "notStarted": "Служба не запущена",
   "startHint": "Пожалуйста, сначала запустите службу с панели управления.",
   "goToDashboard": "Перейти на панель",
@@ -60,8 +60,8 @@
   "deviceReportingUploadSucceeded": "Отзыв о совместимости устройства включен",
   "deviceReportingUploadFailed": "Отзыв о совместимости устройства включен, но текущая синхронизация информации об устройстве не завершена",
   "deviceReportingDisabled": "Отзыв о совместимости устройства отключен",
-  "localModeHint": "1. Перейдите в Настройку службы\n2. Включите Общий режим\n3. Перезапустите службу\n4. Отсканируйте QR-код для доступа к PicoClaw",
-  "publicModeHint": "1. Запустите службу\n2. Отсканируйте QR-код для доступа к PicoClaw",
+  "localModeHint": "1. Перейдите в Настройку службы\n2. Включите Общий режим\n3. Перезапустите службу\n4. Отсканируйте QR-код для доступа к ZeroClaw",
+  "publicModeHint": "1. Запустите службу\n2. Отсканируйте QR-код для доступа к ZeroClaw",
   "@coreUnknownError": {
     "placeholders": {
       "code": {}
@@ -75,7 +75,7 @@
       "path": {}
     }
   },
-  "shareLogsText": "Журналы Picoclaw",
+  "shareLogsText": "Журналы ZeroClaw",
   "workspaceDirectory": "Рабочее пространство",
   "logsSavedToMediaLibraryWithName": "Журналы сохранены в Загрузки (медиатека Android): {name}",
   "@logsSavedToMediaLibraryWithName": {
@@ -98,11 +98,11 @@
   "language": "Язык",
   "selectLanguage": "Выбрать язык",
   "about": "О приложении",
-  "aboutDescription": "PicoClaw — это кроссплатформенное Flutter-приложение для управления сервисом PicoClaw.",
-  "aboutAppVersionLabel": "Версия PicoClaw",
-  "aboutCoreVersionLabel": "Версия PicoClaw Core",
+  "aboutDescription": "ZeroClaw — это кроссплатформенное Flutter-приложение для управления сервисом ZeroClaw.",
+  "aboutAppVersionLabel": "Версия ZeroClaw",
+  "aboutCoreVersionLabel": "Версия ZeroClaw Core",
   "aboutVersionUnavailable": "Недоступно",
-  "picoclawOfficial": "Официальный сайт PicoClaw",
+  "zeroclawOfficial": "Официальный сайт ZeroClaw",
   "sipeedOfficial": "Официальный сайт Sipeed",
   "openLinkFailed": "Не удалось открыть официальную ссылку.",
   "close": "Закрыть"

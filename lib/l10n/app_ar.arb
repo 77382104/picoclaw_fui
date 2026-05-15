@@ -1,6 +1,6 @@
 {
   "@@locale": "ar",
-  "appTitle": "PicoClaw UI",
+  "appTitle": "ZeroClaw UI",
   "run": "تشغيل",
   "stop": "إيقاف",
   "config": "إعداد",
@@ -19,7 +19,7 @@
   "browse": "تصفح",
   "pathError": "مسار غير صالح",
   "arguments": "المعاملات",
-  "argumentsHint": "مثلاً: config.json",
+  "argumentsHint": "مثلاً: config.toml",
   "notStarted": "الخدمة لم تبدأ بعد",
   "startHint": "يرجى بدء الخدمة من لوحة التحكم أولاً.",
   "goToDashboard": "الذهاب إلى لوحة التحكم",
@@ -60,8 +60,8 @@
   "deviceReportingUploadSucceeded": "تعليقات توافق الجهاز مفعلة",
   "deviceReportingUploadFailed": "تعليقات توافق الجهاز مفعلة، لكن مزامنة معلومات الجهاز الحالية لم تكتمل",
   "deviceReportingDisabled": "تعليقات توافق الجهاز معطلة",
-  "localModeHint": "1. انتقل إلى تكوين الخدمة\n2. شغّل الوضع العام\n3. أعد تشغيل الخدمة\n4. امسح رمز QR للوصول إلى PicoClaw",
-  "publicModeHint": "1. ابدأ الخدمة\n2. امسح رمز QR للوصول إلى PicoClaw",
+  "localModeHint": "1. انتقل إلى تكوين الخدمة\n2. شغّل الوضع العام\n3. أعد تشغيل الخدمة\n4. امسح رمز QR للوصول إلى ZeroClaw",
+  "publicModeHint": "1. ابدأ الخدمة\n2. امسح رمز QR للوصول إلى ZeroClaw",
   "@coreUnknownError": {
     "placeholders": {
       "code": {}
@@ -75,7 +75,7 @@
       "path": {}
     }
   },
-  "shareLogsText": "سجلات Picoclaw",
+  "shareLogsText": "سجلات ZeroClaw",
   "workspaceDirectory": "مساحة العمل",
   "logsSavedToMediaLibraryWithName": "تم حفظ السجلات في التنزيلات (مكتبة وسائط Android): {name}",
   "@logsSavedToMediaLibraryWithName": {
@@ -98,11 +98,11 @@
   "language": "اللغة",
   "selectLanguage": "اختر اللغة",
   "about": "حول",
-  "aboutDescription": "PicoClaw هو تطبيق Flutter متعدد المنصات لإدارة خدمة PicoClaw.",
-  "aboutAppVersionLabel": "إصدار PicoClaw",
-  "aboutCoreVersionLabel": "إصدار PicoClaw Core",
+  "aboutDescription": "ZeroClaw هو تطبيق Flutter متعدد المنصات لإدارة خدمة ZeroClaw.",
+  "aboutAppVersionLabel": "إصدار ZeroClaw",
+  "aboutCoreVersionLabel": "إصدار ZeroClaw Core",
   "aboutVersionUnavailable": "غير متوفر",
-  "picoclawOfficial": "موقع PicoClaw الرسمي",
+  "zeroclawOfficial": "موقع ZeroClaw الرسمي",
   "sipeedOfficial": "موقع Sipeed الرسمي",
   "openLinkFailed": "تعذر فتح الرابط الرسمي.",
   "close": "إغلاق"

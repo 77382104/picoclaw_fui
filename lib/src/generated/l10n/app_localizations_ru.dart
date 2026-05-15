@@ -9,7 +9,7 @@ class AppLocalizationsRu extends AppLocalizations {
   AppLocalizationsRu([String locale = 'ru']) : super(locale);
 
   @override
-  String get appTitle => 'PicoClaw UI';
+  String get appTitle => 'ZeroClaw UI';
 
   @override
   String get run => 'Запустить';
@@ -66,7 +66,7 @@ class AppLocalizationsRu extends AppLocalizations {
   String get arguments => 'Аргументы';
 
   @override
-  String get argumentsHint => 'напр. config.json';
+  String get argumentsHint => 'напр. config.toml';
 
   @override
   String get notStarted => 'Служба не запущена';
@@ -204,11 +204,11 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get localModeHint =>
-      '1. Перейдите в Настройку службы\n2. Включите Общий режим\n3. Перезапустите службу\n4. Отсканируйте QR-код для доступа к PicoClaw';
+      '1. Перейдите в Настройку службы\n2. Включите Общий режим\n3. Перезапустите службу\n4. Отсканируйте QR-код для доступа к ZeroClaw';
 
   @override
   String get publicModeHint =>
-      '1. Запустите службу\n2. Отсканируйте QR-код для доступа к PicoClaw';
+      '1. Запустите службу\n2. Отсканируйте QR-код для доступа к ZeroClaw';
 
   @override
   String get noLogsToExport => 'Нет журналов для экспорта';
@@ -223,7 +223,7 @@ class AppLocalizationsRu extends AppLocalizations {
   }
 
   @override
-  String get shareLogsText => 'Журналы Picoclaw';
+  String get shareLogsText => 'Журналы ZeroClaw';
 
   @override
   String get workspaceDirectory => 'Рабочее пространство';
@@ -273,19 +273,19 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get aboutDescription =>
-      'PicoClaw — это кроссплатформенное Flutter-приложение для управления сервисом PicoClaw.';
+      'ZeroClaw — это кроссплатформенное Flutter-приложение для управления сервисом ZeroClaw.';
 
   @override
-  String get aboutAppVersionLabel => 'Версия PicoClaw';
+  String get aboutAppVersionLabel => 'Версия ZeroClaw';
 
   @override
-  String get aboutCoreVersionLabel => 'Версия PicoClaw Core';
+  String get aboutCoreVersionLabel => 'Версия ZeroClaw Core';
 
   @override
   String get aboutVersionUnavailable => 'Недоступно';
 
   @override
-  String get picoclawOfficial => 'Официальный сайт PicoClaw';
+  String get zeroclawOfficial => 'Официальный сайт ZeroClaw';
 
   @override
   String get sipeedOfficial => 'Официальный сайт Sipeed';

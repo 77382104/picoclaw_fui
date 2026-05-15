@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'package:flutter/services.dart';
 
-import '../core/picoclaw_channel.dart';
+import '../core/zeroclaw_channel.dart';
 import 'core_service_adapter.dart';
 
 class AndroidCoreServiceAdapter implements CoreServiceAdapter {
   static const MethodChannel _channel = MethodChannel(
-    'com.sipeed.picoclaw/picoclaw',
+    'com.sipeed.zeroclaw/zeroclaw',
   );
   String? _lastErrorCode;
   // Stored log handler (not used on Android native adapter, but kept for API compatibility)
@@ -77,7 +77,7 @@ class AndroidCoreServiceAdapter implements CoreServiceAdapter {
 
   @override
   Future<String> getCoreVersion() async {
-    return PicoClawChannel.getCoreVersion();
+    return ZeroClawChannel.getCoreVersion();
   }
 
   @override
@@ -115,7 +115,7 @@ class AndroidCoreServiceAdapter implements CoreServiceAdapter {
 
   @override
   Future<bool> setWorkspacePath(String path) async {
-    // Workspace is controlled by the native service via PICOCLAW_HOME env var.
+    // Workspace is controlled by the native service via ZEROCLAW_HOME env var.
     // The GUI does not modify it.
     return false;
   }

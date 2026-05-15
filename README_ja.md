@@ -1,11 +1,11 @@
-# PicoClaw Flutter UI
+# ZeroClaw Flutter UI
 
-`PicoClaw`サービスを管理するための最新のクロスプラットフォームUIクライアント。明朗性、アクセシビリティ、高コントラスト、TV/リモートフレンドリーな表示のために設計されています。
+`ZeroClaw`サービスを管理するための最新のクロスプラットフォームUIクライアント。明朗性、アクセシビリティ、高コントラスト、TV/リモートフレンドリーな表示のために設計されています。
 
 ![プレビュー画像](docs/screenshots/main.png)
 ## 📥 ダウンロードと開始
 
-最新バージョンを[Releases](https://github.com/sipeed/picoclaw_fui/releases/latest)から入手：
+最新バージョンを[Releases](https://github.com/sipeed/zeroclaw_fui/releases/latest)から入手：
 
 | プラットフォーム | 形式 | コアバンドル |
 |----------|--------|------------|
@@ -50,7 +50,7 @@
 ### 前提条件
 
 - **Flutter SDK**（安定版チャンネル）
-- **PicoClawコアバイナリ**（ヘルパースクリプトでダウンロード）
+- **ZeroClawコアバイナリ**（ヘルパースクリプトでダウンロード）
 - プラットフォーム固有の要件：
   - **Windows**: "Desktop development with C++"を含むVisual Studio 2022
   - **Linux**: `libayatana-appindicator3-dev libgtk-3-dev pkg-config`
@@ -58,14 +58,14 @@
 
 ### ビルドステップ
 
-ビルドには**2つのステップ**が必要です：まず`PicoClaw`コアバイナリをダウンロードしてから、Flutterアプリをコンパイルします。
+ビルドには**2つのステップ**が必要です：まず`ZeroClaw`コアバイナリをダウンロードしてから、Flutterアプリをコンパイルします。
 
 ```bash
 # 1. 依存関係をインストール
 flutter pub get
 
-# 2. picoclawコアをapp/bin/にダウンロード
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin
+# 2. zeroclawコアをapp/bin/にダウンロード
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin
 
 # 3. ビルドして実行（Windowsの例）
 flutter run -d windows
@@ -75,24 +75,24 @@ flutter run -d windows
 
 ```bash
 # Windows
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform windows --arch x86_64 --build-mode release --install-to-build
 flutter build windows --release
 
 # macOS（両アーキテクチャからのユニバーサルバイナリ）
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_arm64 --platform macos --arch arm64 --build-mode release --no-install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin_x86_64 --platform macos --arch x86_64 --build-mode release --no-install-to-build
 mkdir -p app/bin
-for bin in picoclaw picoclaw-launcher; do
+for bin in zeroclaw zeroclaw-launcher; do
   lipo -create "app/bin_arm64/$bin" "app/bin_x86_64/$bin" -output "app/bin/$bin" 2>/dev/null || cp "app/bin_arm64/$bin" "app/bin/$bin"
 done
 flutter build macos --release
 
 # Linux
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform linux --arch x86_64 --build-mode release --install-to-build || true
 flutter build linux --release
 
 # Android（--install-to-buildでAPK/AABにコアをバンドル）
-dart run tools/fetch_core_local.dart --repo sipeed/picoclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
+dart run tools/fetch_core_local.dart --repo sipeed/zeroclaw --tag latest --out-dir app/bin --platform android --arch arm64 --build-mode release --install-to-build
 flutter build appbundle --release --target-platform android-arm,android-arm64
 flutter build apk --release --target-platform android-arm,android-arm64
 ```
@@ -103,7 +103,7 @@ flutter build apk --release --target-platform android-arm,android-arm64
 
 ## 🔧 コアバイナリヘルパー
 
-`tools/fetch_core_local.dart`スクリプトはGitHub Releasesから`picoclaw`コアバイナリをダウンロードします：
+`tools/fetch_core_local.dart`スクリプトはGitHub Releasesから`zeroclaw`コアバイナリをダウンロードします：
 
 ```bash
 # デフォルト：ホストプラットフォーム用にダウンロード
@@ -111,7 +111,7 @@ dart run tools/fetch_core_local.dart
 
 # プラットフォームとアーキテクチャを明示的に指定
 dart run tools/fetch_core_local.dart \
-    --repo sipeed/picoclaw \
+    --repo sipeed/zeroclaw \
     --tag latest \
     --out-dir app/bin \
     --platform windows \
@@ -122,7 +122,7 @@ dart run tools/fetch_core_local.dart \
 ```
 
 **オプション：**
-- `--repo` — GitHubリポジトリ（デフォルト：`sipeed/picoclaw`）
+- `--repo` — GitHubリポジトリ（デフォルト：`sipeed/zeroclaw`）
 - `--tag` — リリースタグ（デフォルト：`latest`）
 - `--platform` — `windows`、`macos`、`linux`、`android`
 - `--arch` — `x86_64`、`arm64`（`--platform`設定時に必要）

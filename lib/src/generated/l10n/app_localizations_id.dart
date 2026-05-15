@@ -9,7 +9,7 @@ class AppLocalizationsId extends AppLocalizations {
   AppLocalizationsId([String locale = 'id']) : super(locale);
 
   @override
-  String get appTitle => 'PicoClaw UI';
+  String get appTitle => 'ZeroClaw UI';
 
   @override
   String get run => 'Jalankan';
@@ -66,7 +66,7 @@ class AppLocalizationsId extends AppLocalizations {
   String get arguments => 'Argumen';
 
   @override
-  String get argumentsHint => 'mis. config.json';
+  String get argumentsHint => 'mis. config.toml';
 
   @override
   String get notStarted => 'Layanan belum dimulai';
@@ -203,11 +203,11 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get localModeHint =>
-      '1. Buka Konfigurasi layanan\n2. Aktifkan Mode publik\n3. Mulai ulang layanan\n4. Pindai kode QR untuk mengakses PicoClaw';
+      '1. Buka Konfigurasi layanan\n2. Aktifkan Mode publik\n3. Mulai ulang layanan\n4. Pindai kode QR untuk mengakses ZeroClaw';
 
   @override
   String get publicModeHint =>
-      '1. Mulai layanan\n2. Pindai kode QR untuk mengakses PicoClaw';
+      '1. Mulai layanan\n2. Pindai kode QR untuk mengakses ZeroClaw';
 
   @override
   String get noLogsToExport => 'Tidak ada log untuk diekspor';
@@ -222,7 +222,7 @@ class AppLocalizationsId extends AppLocalizations {
   }
 
   @override
-  String get shareLogsText => 'Log Picoclaw';
+  String get shareLogsText => 'Log ZeroClaw';
 
   @override
   String get workspaceDirectory => 'Ruang kerja';
@@ -272,19 +272,19 @@ class AppLocalizationsId extends AppLocalizations {
 
   @override
   String get aboutDescription =>
-      'PicoClaw adalah aplikasi Flutter lintas platform untuk mengelola layanan PicoClaw.';
+      'ZeroClaw adalah aplikasi Flutter lintas platform untuk mengelola layanan ZeroClaw.';
 
   @override
-  String get aboutAppVersionLabel => 'Versi PicoClaw';
+  String get aboutAppVersionLabel => 'Versi ZeroClaw';
 
   @override
-  String get aboutCoreVersionLabel => 'Versi PicoClaw Core';
+  String get aboutCoreVersionLabel => 'Versi ZeroClaw Core';
 
   @override
   String get aboutVersionUnavailable => 'Tidak tersedia';
 
   @override
-  String get picoclawOfficial => 'Situs Resmi PicoClaw';
+  String get zeroclawOfficial => 'Situs Resmi ZeroClaw';
 
   @override
   String get sipeedOfficial => 'Situs Resmi Sipeed';
