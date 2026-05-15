@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:share_plus/share_plus.dart';
@@ -5,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
+import 'package:zeroclaw_flutter_ui/src/core/zeroclaw_channel.dart';
 import 'package:zeroclaw_flutter_ui/src/core/ui_constants.dart';
 import 'package:zeroclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
 import 'package:zeroclaw_flutter_ui/src/ui/widgets/tv_focusable.dart';
@@ -20,10 +22,19 @@ class _LogPageState extends State<LogPage> {
   final ScrollController _scrollController = ScrollController();
   bool _shouldAutoScroll = true;
   final FocusNode _logFocusNode = FocusNode();
+  Timer? _runtimeLogRefreshTimer;
+  List<String> _runtimeLogs = const [];
+  bool _isRuntimeLogLoading = false;
+  _LogView _activeView = _LogView.app;
 
   @override
   void initState() {
     super.initState();
+    _refreshRuntimeLogs(showLoading: true);
+    _runtimeLogRefreshTimer = Timer.periodic(
+      const Duration(seconds: 2),
+      (_) => _refreshRuntimeLogs(),
+    );
     _scrollController.addListener(() {
       if (_scrollController.hasClients) {
         final position = _scrollController.position;
@@ -38,6 +49,7 @@ class _LogPageState extends State<LogPage> {
 
   @override
   void dispose() {
+    _runtimeLogRefreshTimer?.cancel();
     _scrollController.dispose();
     _logFocusNode.dispose();
     super.dispose();
@@ -108,11 +120,55 @@ class _LogPageState extends State<LogPage> {
     return false;
   }
 
+  Future<void> _refreshRuntimeLogs({bool showLoading = false}) async {
+    if (!Platform.isAndroid || _isRuntimeLogLoading) return;
+
+    if (showLoading && mounted) {
+      setState(() => _isRuntimeLogLoading = true);
+    } else {
+      _isRuntimeLogLoading = true;
+    }
+
+    try {
+      final content = await ZeroClawChannel.getRuntimeLogFileContent();
+      final lines = content
+          .split(RegExp(r'[\r\n]+'))
+          .where((line) => line.trim().isNotEmpty)
+          .toList(growable: false);
+      if (!mounted) return;
+      if (!_listEquals(_runtimeLogs, lines) || _isRuntimeLogLoading) {
+        setState(() {
+          _runtimeLogs = lines;
+          _isRuntimeLogLoading = false;
+        });
+      } else {
+        _isRuntimeLogLoading = false;
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _runtimeLogs = const [];
+        _isRuntimeLogLoading = false;
+      });
+    }
+  }
+
+  bool _listEquals(List<String> left, List<String> right) {
+    if (identical(left, right)) return true;
+    if (left.length != right.length) return false;
+    for (var index = 0; index < left.length; index++) {
+      if (left[index] != right[index]) return false;
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final logs = context.select<ServiceManager, List<String>>((s) => s.logs);
+    final appLogs = context.select<ServiceManager, List<String>>((s) => s.logs);
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
+    final logs = _activeView == _LogView.app ? appLogs : _runtimeLogs;
+    final title = _activeView == _LogView.app ? l10n.logs : 'ZeroClaw Logs';
 
     // 检测是否需要 TV/焦点导航模式
     // TV平台: Android TV 使用遥控器导航
@@ -166,7 +222,7 @@ class _LogPageState extends State<LogPage> {
         elevation: 0,
         centerTitle: false,
         title: Text(
-          l10n.logs.toUpperCase(),
+          title.toUpperCase(),
           style: GoogleFonts.inter(
             fontWeight: FontWeight.w800,
             fontSize: 20,
@@ -201,17 +257,48 @@ class _LogPageState extends State<LogPage> {
           ),
         ],
       ),
-      body: useFocusMode
-          ? _buildTvLogContainer(context, logContent, colorScheme)
-          : _buildDesktopLogContainer(context, logContent, colorScheme),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: SegmentedButton<_LogView>(
+              segments: const [
+                ButtonSegment<_LogView>(
+                  value: _LogView.app,
+                  label: Text('App Logs'),
+                  icon: Icon(Icons.phone_android_outlined),
+                ),
+                ButtonSegment<_LogView>(
+                  value: _LogView.runtime,
+                  label: Text('ZeroClaw Logs'),
+                  icon: Icon(Icons.memory_outlined),
+                ),
+              ],
+              selected: {_activeView},
+              onSelectionChanged: (selection) {
+                final nextView = selection.first;
+                setState(() => _activeView = nextView);
+                if (nextView == _LogView.runtime) {
+                  _refreshRuntimeLogs(showLoading: true);
+                }
+              },
+            ),
+          ),
+          Expanded(
+            child: useFocusMode
+                ? _buildTvLogContainer(context, logContent, colorScheme)
+                : _buildDesktopLogContainer(context, logContent, colorScheme),
+          ),
+        ],
+      ),
     );
   }
 
   Future<void> _exportLogs() async {
     try {
       final service = context.read<ServiceManager>();
-      final logs = service.logs;
       final l10n = AppLocalizations.of(context)!;
+      final logs = _activeView == _LogView.app ? service.logs : _runtimeLogs;
       if (logs.isEmpty) {
         ScaffoldMessenger.of(
           context,
@@ -230,7 +317,9 @@ class _LogPageState extends State<LogPage> {
       }
 
       final ts = DateTime.now().toIso8601String().replaceAll(':', '-');
-      final filename = 'zeroclaw_logs_$ts.txt';
+      final filename = _activeView == _LogView.app
+          ? 'app_logs_$ts.txt'
+          : 'zeroclaw_runtime_logs_$ts.txt';
 
       // Platform-specific save
       String savedPath = '';
@@ -367,7 +456,7 @@ class _LogPageState extends State<LogPage> {
           border: Border.all(color: colorScheme.outlineVariant),
         ),
         padding: const EdgeInsets.all(16),
-        child: logContent,
+        child: _buildLogBody(logContent, colorScheme),
       ),
     );
   }
@@ -386,7 +475,40 @@ class _LogPageState extends State<LogPage> {
         border: Border.all(color: colorScheme.outlineVariant),
       ),
       padding: const EdgeInsets.all(16),
-      child: logContent,
+      child: _buildLogBody(logContent, colorScheme),
     );
   }
+
+  Widget _buildLogBody(Widget logContent, ColorScheme colorScheme) {
+    if (_activeView == _LogView.runtime &&
+        _isRuntimeLogLoading &&
+        _runtimeLogs.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_activeView == _LogView.runtime && _runtimeLogs.isEmpty) {
+      return Center(
+        child: Text(
+          'No ZeroClaw logs found at /data/coclaw/zeroclaw.log',
+          style: TextStyle(color: colorScheme.onSurfaceVariant),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    if (_activeView == _LogView.app &&
+        (context.read<ServiceManager>().logs.isEmpty)) {
+      return Center(
+        child: Text(
+          'No app logs yet.',
+          style: TextStyle(color: colorScheme.onSurfaceVariant),
+          textAlign: TextAlign.center,
+        ),
+      );
+    }
+
+    return logContent;
+  }
 }
+
+enum _LogView { app, runtime }

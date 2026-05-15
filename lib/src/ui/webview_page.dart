@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
+import 'package:zeroclaw_flutter_ui/src/core/zeroclaw_channel.dart';
 import 'package:zeroclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
 import 'package:zeroclaw_flutter_ui/src/ui/webview/webview_android.dart';
 import 'package:zeroclaw_flutter_ui/src/ui/webview/webview_linux.dart';
@@ -32,11 +34,67 @@ extension WebViewPageWebviewUrl on WebViewPage {
 }
 
 class _WebViewPageState extends State<WebViewPage> {
+  ZeroClawDashboardInfo? _dashboardInfo;
+  String? _dashboardError;
+  bool _isLoadingDashboardInfo = false;
+  ServiceStatus? _lastObservedStatus;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadDashboardInfo());
+  }
+
+  Future<void> _loadDashboardInfo() async {
+    if (_isLoadingDashboardInfo) return;
+    setState(() {
+      _isLoadingDashboardInfo = true;
+      _dashboardError = null;
+    });
+    try {
+      final info = await ZeroClawChannel.getDashboardInfo();
+      if (!mounted) return;
+      setState(() {
+        _dashboardInfo = info;
+        _isLoadingDashboardInfo = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _dashboardInfo = null;
+        _dashboardError = e.toString();
+        _isLoadingDashboardInfo = false;
+      });
+    }
+  }
+
+  String get _effectiveUrl {
+    final runtimeUrl = _dashboardInfo?.url.trim() ?? '';
+    if (runtimeUrl.isNotEmpty) {
+      return runtimeUrl;
+    }
+    return widget.webviewUrl;
+  }
+
   @override
   Widget build(BuildContext context) {
     final service = context.watch<ServiceManager>();
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
+
+    if (_lastObservedStatus != service.status) {
+      final previousStatus = _lastObservedStatus;
+      _lastObservedStatus = service.status;
+      if (service.status == ServiceStatus.running &&
+          previousStatus != ServiceStatus.running) {
+        unawaited(_loadDashboardInfo());
+      }
+      if (service.status != ServiceStatus.running &&
+          previousStatus == ServiceStatus.running) {
+        _dashboardInfo = null;
+        _dashboardError = null;
+      }
+    }
 
     if (service.status != ServiceStatus.running) {
       return Center(
@@ -111,29 +169,76 @@ class _WebViewPageState extends State<WebViewPage> {
       );
     }
 
+    if (_isLoadingDashboardInfo && _dashboardInfo == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_dashboardError != null && _dashboardInfo == null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Remix.error_warning_line,
+                size: 56,
+                color: colorScheme.error,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Failed to load dashboard info',
+                style: GoogleFonts.inter(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _dashboardError!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(height: 24),
+              ElevatedButton(
+                onPressed: _loadDashboardInfo,
+                child: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     if (Platform.isWindows) {
       return WebViewWindows(
-        url: widget.webviewUrl,
+        url: _effectiveUrl,
         onGoToDashboard: widget.onGoToDashboard,
       );
     }
 
     if (Platform.isMacOS) {
       return WebViewMacOS(
-        url: widget.webviewUrl,
+        url: _effectiveUrl,
         onGoToDashboard: widget.onGoToDashboard,
       );
     }
 
     if (Platform.isLinux) {
       return WebViewLinux(
-        url: widget.webviewUrl,
+        url: _effectiveUrl,
         onGoToDashboard: widget.onGoToDashboard,
       );
     }
 
     if (Platform.isAndroid) {
-      return WebViewAndroid(url: widget.webviewUrl);
+      return WebViewAndroid(
+        url: _effectiveUrl,
+        headers: _dashboardInfo?.headers ?? const {},
+      );
     }
 
     return const Center(

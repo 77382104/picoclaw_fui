@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import com.sipeed.zeroclaw.MainActivity
 import com.sipeed.zeroclaw.ZeroClawApp
 import com.sipeed.zeroclaw.runtime.RuntimeLaunchRequest
+import com.sipeed.zeroclaw.util.HealthChecker
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileOutputStream
@@ -25,18 +26,19 @@ class ZeroClawService : Service() {
         private const val TAG = "ZeroClawService"
         private const val NOTIFICATION_ID = 1
         private const val BINARY_NAME = "zeroclaw"
-        private const val DEFAULT_PORT = 18800
+        private const val DEFAULT_PORT = 42617
+        private const val FIXED_HOME_PATH = "/data/coclaw"
+        private const val FIXED_WORKSPACE_NAME = ".zeroclaw"
+        private const val FIXED_RUNTIME_LOG_NAME = "zeroclaw.log"
         private const val PREF_NAME = "zeroclaw_prefs"
         private const val KEY_RUNTIME_TOKEN = "runtime_token"
         private const val KEY_DASHBOARD_PORT = "dashboard_port"
-        private const val KEY_WORKSPACE_PATH = "workspace_path"
         private const val ACTION_START = "com.sipeed.zeroclaw.action.ZEROCLAW_START"
         private const val ACTION_STOP = "com.sipeed.zeroclaw.action.ZEROCLAW_STOP"
         private const val EXTRA_PROFILE_ID = "profile_id"
         private const val EXTRA_HOST = "host"
         private const val EXTRA_PORT = "port"
         private const val EXTRA_PUBLIC_MODE = "public_mode"
-        private const val EXTRA_WORKSPACE_PATH = "workspace_path"
         private const val EXTRA_EXTRA_ARGS = "extra_args"
 
         @Volatile
@@ -51,6 +53,11 @@ class ZeroClawService : Service() {
         var processId: Int = -1
             private set
 
+        data class RuntimeProbeResult(
+            val pid: Int,
+            val source: String,
+        )
+
         fun start(context: Context, request: RuntimeLaunchRequest? = null) {
             val launchRequest = request ?: defaultLaunchRequest(context)
             val intent = Intent(context, ZeroClawService::class.java).apply {
@@ -59,7 +66,6 @@ class ZeroClawService : Service() {
                 putExtra(EXTRA_HOST, launchRequest.host)
                 putExtra(EXTRA_PORT, launchRequest.port)
                 putExtra(EXTRA_PUBLIC_MODE, launchRequest.publicMode)
-                putExtra(EXTRA_WORKSPACE_PATH, launchRequest.workspacePath.orEmpty())
                 putStringArrayListExtra(EXTRA_EXTRA_ARGS, ArrayList(launchRequest.extraArgs))
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -76,20 +82,37 @@ class ZeroClawService : Service() {
             context.startService(intent)
         }
 
+        fun getHomePath(context: Context): String {
+            val homeDir = File(FIXED_HOME_PATH)
+            homeDir.mkdirs()
+            return homeDir.absolutePath
+        }
+
         fun getWorkspacePath(context: Context): String {
-            val prefs = context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-            val storedPath = prefs.getString(KEY_WORKSPACE_PATH, "").orEmpty()
-            val workspace = if (storedPath.isNotBlank()) {
-                File(storedPath)
-            } else {
-                File(context.filesDir, "zeroclaw")
-            }
+            val workspace = File(getHomePath(context), FIXED_WORKSPACE_NAME)
             workspace.mkdirs()
             return workspace.absolutePath
         }
 
         fun getConfigPath(context: Context): String {
             return File(getWorkspacePath(context), "config.toml").absolutePath
+        }
+
+        fun getRuntimeLogPath(context: Context): String {
+            return File(getHomePath(context), FIXED_RUNTIME_LOG_NAME).absolutePath
+        }
+
+        fun readRuntimeLogText(context: Context): String {
+            val runtimeLog = File(getRuntimeLogPath(context))
+            return if (!runtimeLog.exists()) {
+                ""
+            } else {
+                try {
+                    runtimeLog.readText()
+                } catch (e: Exception) {
+                    "Failed to read ${runtimeLog.absolutePath}: ${e.message}"
+                }
+            }
         }
 
         fun readConfigText(context: Context): String {
@@ -138,19 +161,44 @@ class ZeroClawService : Service() {
                 .getInt(KEY_DASHBOARD_PORT, DEFAULT_PORT)
         }
 
+        fun getServiceStatus(context: Context): Map<String, Any?> {
+            val activeProbe = probeExistingRuntime(context)
+            if (activeProbe != null) {
+                isRunning = true
+                if (processId <= 0) {
+                    processId = activeProbe.pid
+                }
+                if (lastLog.isBlank()) {
+                    lastLog = "Detected existing zeroclaw runtime via ${activeProbe.source} (PID: ${activeProbe.pid})"
+                }
+            } else {
+                isRunning = false
+                processId = -1
+            }
+
+            return mapOf(
+                "isRunning" to isRunning,
+                "pid" to processId,
+                "lastLog" to lastLog,
+                "configPath" to getConfigPath(context),
+            )
+        }
+
         private fun defaultLaunchRequest(context: Context): RuntimeLaunchRequest {
             return RuntimeLaunchRequest(
                 profileId = "zeroclaw",
                 host = "127.0.0.1",
                 port = getDashboardPort(context),
                 publicMode = false,
-                workspacePath = getWorkspacePath(context),
+                workspacePath = null,
                 extraArgs = emptyList(),
                 envOverrides = emptyMap(),
             )
         }
 
         private fun buildEnvironment(context: Context): Map<String, String> {
+            val homeDir = File(getHomePath(context))
+            homeDir.mkdirs()
             val workspace = File(getWorkspacePath(context))
             workspace.mkdirs()
             val tmpDir = File(context.cacheDir, "tmp")
@@ -158,9 +206,9 @@ class ZeroClawService : Service() {
             val configPath = File(workspace, "config.toml")
 
             return mapOf(
-                "HOME" to context.filesDir.absolutePath,
-                "ZEROCLAW_HOME" to workspace.absolutePath,
-                "ZEROCLAW_WORKSPACE" to workspace.absolutePath,
+                "HOME" to homeDir.absolutePath,
+                "ZEROCLAW_HOME" to homeDir.absolutePath,
+                "ZEROCLAW_WORKSPACE" to FIXED_WORKSPACE_NAME,
                 "ZEROCLAW_CONFIG" to configPath.absolutePath,
                 "ZEROCLAW_TOKEN" to getRuntimeToken(context),
                 "TMPDIR" to tmpDir.absolutePath,
@@ -210,6 +258,153 @@ class ZeroClawService : Service() {
                 null
             }
         }
+
+        fun probeExistingRuntime(context: Context): RuntimeProbeResult? {
+            // 先通过 health check 探测
+            val health = try {
+                HealthChecker("http://127.0.0.1:${getDashboardPort(context)}/health").check()
+            } catch (_: Exception) {
+                null
+            }
+            if (health?.isHealthy == true) {
+                val pid = if (health.pid > 0) health.pid else findRuntimePid()
+                return RuntimeProbeResult(pid, "health")
+            }
+
+            // 再通过进程扫描探测
+            val pid = findRuntimePid()
+            return if (pid > 0) RuntimeProbeResult(pid, "process-scan") else null
+        }
+
+        private fun findRuntimePid(): Int {
+            val candidates = listOf(
+                listOf("pidof", BINARY_NAME),
+                listOf("/system/bin/pidof", BINARY_NAME),
+                listOf("toybox", "pidof", BINARY_NAME),
+            )
+
+            for (command in candidates) {
+                val pid = runPidCommand(command)
+                if (pid > 0) {
+                    return pid
+                }
+            }
+
+            return scanRuntimePidFromPs()
+        }
+
+        private fun runPidCommand(command: List<String>): Int {
+            return try {
+                val output = ProcessBuilder(command)
+                    .redirectErrorStream(true)
+                    .start()
+                    .inputStream
+                    .bufferedReader()
+                    .readText()
+                    .trim()
+                output
+                    .split(Regex("\\s+"))
+                    .firstOrNull()
+                    ?.toIntOrNull()
+                    ?: -1
+            } catch (_: Exception) {
+                -1
+            }
+        }
+
+        private fun scanRuntimePidFromPs(): Int {
+            val psCommands = listOf(
+                listOf("ps", "-A"),
+                listOf("/system/bin/ps", "-A"),
+                listOf("toybox", "ps", "-A"),
+            )
+
+            for (command in psCommands) {
+                val pid = runPsCommand(command)
+                if (pid > 0) {
+                    return pid
+                }
+            }
+
+            return -1
+        }
+
+        private fun runPsCommand(command: List<String>): Int {
+            return try {
+                val output = ProcessBuilder(command)
+                    .redirectErrorStream(true)
+                    .start()
+                    .inputStream
+                    .bufferedReader()
+                    .readLines()
+
+                output.firstNotNullOfOrNull { line ->
+                    val normalized = line.trim()
+                    if (normalized.isEmpty() || normalized.startsWith("PID")) {
+                        return@firstNotNullOfOrNull null
+                    }
+                    if (!normalized.contains(BINARY_NAME)) {
+                        return@firstNotNullOfOrNull null
+                    }
+                    val columns = normalized.split(Regex("\\s+"))
+                    columns.firstOrNull { it.toIntOrNull() != null }?.toIntOrNull()
+                } ?: -1
+            } catch (_: Exception) {
+                -1
+            }
+        }
+
+        private fun killRuntimePid(pid: Int): Boolean {
+            if (pid <= 0) return false
+
+            val terminateCommands = listOf(
+                listOf("kill", "-TERM", pid.toString()),
+                listOf("/system/bin/kill", "-TERM", pid.toString()),
+                listOf("toybox", "kill", "-TERM", pid.toString()),
+            )
+
+            terminateCommands.forEach { command ->
+                try {
+                    ProcessBuilder(command)
+                        .redirectErrorStream(true)
+                        .start()
+                        .waitFor()
+                } catch (_: Exception) {
+                }
+            }
+
+            repeat(10) {
+                Thread.sleep(300)
+                if (findRuntimePid() <= 0) {
+                    return true
+                }
+            }
+
+            val forceKillCommands = listOf(
+                listOf("kill", "-KILL", pid.toString()),
+                listOf("/system/bin/kill", "-KILL", pid.toString()),
+                listOf("toybox", "kill", "-KILL", pid.toString()),
+            )
+
+            forceKillCommands.forEach { command ->
+                try {
+                    ProcessBuilder(command)
+                        .redirectErrorStream(true)
+                        .start()
+                        .waitFor()
+                } catch (_: Exception) {
+                }
+            }
+
+            repeat(5) {
+                Thread.sleep(200)
+                if (findRuntimePid() <= 0) {
+                    return true
+                }
+            }
+
+            return findRuntimePid() <= 0
+        }
     }
 
     private var process: Process? = null
@@ -246,7 +441,7 @@ class ZeroClawService : Service() {
                     host = intent?.getStringExtra(EXTRA_HOST).orEmpty().ifBlank { "127.0.0.1" },
                     port = intent?.getIntExtra(EXTRA_PORT, DEFAULT_PORT) ?: DEFAULT_PORT,
                     publicMode = intent?.getBooleanExtra(EXTRA_PUBLIC_MODE, false) ?: false,
-                    workspacePath = intent?.getStringExtra(EXTRA_WORKSPACE_PATH).orEmpty().ifBlank { null },
+                    workspacePath = null,
                     extraArgs = intent?.getStringArrayListExtra(EXTRA_EXTRA_ARGS)?.toList().orEmpty(),
                     envOverrides = emptyMap(),
                 )
@@ -266,6 +461,14 @@ class ZeroClawService : Service() {
     private fun startRuntime(request: RuntimeLaunchRequest) {
         synchronized(serviceLock) {
             if (serviceThread?.isAlive == true || process?.isAlive == true) return
+            val existingRuntime = probeExistingRuntime(this)
+            if (existingRuntime != null) {
+                isRunning = true
+                processId = existingRuntime.pid
+                lastLog = "Reusing existing zeroclaw runtime via ${existingRuntime.source} (PID: ${existingRuntime.pid})"
+                updateNotification("Running (PID: $processId)")
+                return
+            }
             stopped = false
             restartCount = 0
             serviceThread = Thread {
@@ -292,11 +495,6 @@ class ZeroClawService : Service() {
         prefs.edit()
             .putInt(KEY_DASHBOARD_PORT, intent?.getIntExtra(EXTRA_PORT, DEFAULT_PORT) ?: DEFAULT_PORT)
             .apply()
-
-        val workspacePath = intent?.getStringExtra(EXTRA_WORKSPACE_PATH).orEmpty()
-        if (workspacePath.isNotBlank()) {
-            prefs.edit().putString(KEY_WORKSPACE_PATH, workspacePath).apply()
-        }
     }
 
     private fun testBinary(binaryFile: File) {
@@ -313,14 +511,16 @@ class ZeroClawService : Service() {
     }
 
     private fun buildEnvironment(): Map<String, String> {
+        val homeDir = File(getHomePath(this))
+        homeDir.mkdirs()
         val workspace = File(getWorkspacePath(this))
         workspace.mkdirs()
         val tmpDir = File(cacheDir, "tmp")
         tmpDir.mkdirs()
         return mapOf(
-            "HOME" to filesDir.absolutePath,
-            "ZEROCLAW_HOME" to workspace.absolutePath,
-            "ZEROCLAW_WORKSPACE" to workspace.absolutePath,
+            "HOME" to homeDir.absolutePath,
+            "ZEROCLAW_HOME" to homeDir.absolutePath,
+            "ZEROCLAW_WORKSPACE" to FIXED_WORKSPACE_NAME,
             "ZEROCLAW_CONFIG" to getConfigPath(this),
             "ZEROCLAW_TOKEN" to getRuntimeToken(this),
             "TMPDIR" to tmpDir.absolutePath,
@@ -333,9 +533,10 @@ class ZeroClawService : Service() {
     private fun runRuntime(binaryFile: File, request: RuntimeLaunchRequest) {
         if (stopped) return
 
-        val workspace = File(request.workspacePath ?: getWorkspacePath(this))
+        val workspace = File(getWorkspacePath(this))
         workspace.mkdirs()
         val configFile = File(workspace, "config.toml")
+
         if (!configFile.exists()) {
             configFile.writeText(
                 """
@@ -348,9 +549,8 @@ class ZeroClawService : Service() {
             )
         }
 
-        val cmdList = mutableListOf(binaryFile.absolutePath)
+        val cmdList = mutableListOf(binaryFile.absolutePath, "daemon")
         cmdList.addAll(request.extraArgs)
-        cmdList.addAll(listOf("--host", request.host, "--port", request.port.toString(), configFile.absolutePath))
         if (request.publicMode) {
             cmdList.add("--public")
         }
@@ -423,6 +623,12 @@ class ZeroClawService : Service() {
     }
 
     private fun stopRuntime() {
+        val detectedPid = if (processId > 0) {
+            processId
+        } else {
+            probeExistingRuntime(this)?.pid ?: -1
+        }
+
         synchronized(serviceLock) {
             stopped = true
             process?.let { proc ->
@@ -435,7 +641,7 @@ class ZeroClawService : Service() {
                         }
                     }
                     thread.start()
-                    thread.join(10_000)
+                    thread.join(2_000)
                     if (proc.isAlive) {
                         proc.destroyForcibly()
                     }
@@ -451,12 +657,22 @@ class ZeroClawService : Service() {
         }
         serviceThread?.let {
             try {
-                it.join(5_000)
+                it.join(2_000)
             } catch (_: InterruptedException) {
             }
         }
         serviceThread = null
         restartCount = 0
+
+        // 在后台线程中终止进程，避免阻塞主线程
+        if (detectedPid > 0) {
+            Thread {
+                val killed = killRuntimePid(detectedPid)
+                if (!killed) {
+                    Log.w(TAG, "Failed to terminate zeroclaw runtime pid=$detectedPid")
+                }
+            }.start()
+        }
     }
 
     private fun createNotification(status: String): Notification {

@@ -45,6 +45,16 @@ class RuntimeMethodChannel(
             when (call.method) {
                 "startService" -> {
                     try {
+                        val existingRuntime = ZeroClawService.probeExistingRuntime(context)
+                        if (existingRuntime != null) {
+                            Log.i(
+                                TAG,
+                                "ZeroClaw runtime already exists via ${existingRuntime.source}, skipping start"
+                            )
+                            result.success(true)
+                            return@setMethodCallHandler
+                        }
+
                         val args = call.argument<String>("args") ?: ""
                         val publicMode = args.contains("-public")
                         val request = RuntimeLaunchRequest(
@@ -95,6 +105,15 @@ class RuntimeMethodChannel(
                     }.start()
                 }
                 "getConfig" -> result.success(host.readConfigText())
+                "parseConfig" -> {
+                    try {
+                        val configText = host.readConfigText()
+                        val parsed = parseConfigToml(configText)
+                        result.success(parsed)
+                    } catch (e: Exception) {
+                        result.error("PARSE_CONFIG_FAILED", e.message, null)
+                    }
+                }
                 "saveConfig" -> {
                     try {
                         val content = call.argument<String>("content") ?: ""
@@ -119,6 +138,13 @@ class RuntimeMethodChannel(
                 "getHomePath" -> result.success(host.getHomePath())
                 "getConfigPath" -> result.success(host.getConfigPath())
                 "getFullLog" -> result.success(ZeroClawService.lastLog)
+                "getRuntimeLogFileContent" -> {
+                    try {
+                        result.success(ZeroClawService.readRuntimeLogText(context))
+                    } catch (e: Exception) {
+                        result.error("GET_RUNTIME_LOG_FAILED", e.message, null)
+                    }
+                }
                 "getDashboardInfo" -> result.success(host.getDashboardInfo().let {
                     mapOf(
                         "url" to it.url,
@@ -245,6 +271,50 @@ class RuntimeMethodChannel(
 
     fun dispose() {
         channel.setMethodCallHandler(null)
+    }
+
+    /**
+     * 简单解析 config.toml 的 [runtime] 部分
+     * 返回 Map 包含：host, port, public_mode, profile
+     */
+    private fun parseConfigToml(content: String): Map<String, Any?> {
+        val result = mutableMapOf<String, Any?>(
+            "host" to "127.0.0.1",
+            "port" to 42617,
+            "public_mode" to false,
+            "profile" to "zeroclaw"
+        )
+
+        var inRuntimeSection = false
+        for (line in content.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.startsWith("#")) continue
+
+            if (trimmed == "[runtime]") {
+                inRuntimeSection = true
+                continue
+            } else if (trimmed.startsWith("[")) {
+                inRuntimeSection = false
+                continue
+            }
+
+            if (!inRuntimeSection) continue
+
+            val parts = trimmed.split("=", limit = 2)
+            if (parts.size != 2) continue
+
+            val key = parts[0].trim()
+            val value = parts[1].trim().trim('"', '\'')
+
+            when (key) {
+                "host" -> result["host"] = value.ifEmpty { "127.0.0.1" }
+                "port" -> result["port"] = value.toIntOrNull() ?: 42617
+                "public_mode" -> result["public_mode"] = value.toBoolean()
+                "profile" -> result["profile"] = value.ifEmpty { "zeroclaw" }
+            }
+        }
+
+        return result
     }
 
     private fun copyContentUriToCache(uriStr: String, fileName: String): String? {

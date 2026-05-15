@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
+import 'package:zeroclaw_flutter_ui/src/core/zeroclaw_channel.dart';
 import 'package:zeroclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -128,7 +129,6 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
   }
 
   Future<void> _loadConfig() async {
-    // 统一从 ServiceManager 加载配置，所有平台使用相同方式
     final service = context.read<ServiceManager>();
     final allowed = await service.isDeviceFeedbackAllowed();
 
@@ -139,18 +139,56 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
     _argsController.removeListener(_markDirty);
 
     if (mounted) {
-      setState(() {
-        _hostController.text = service.publicMode ? '0.0.0.0' : service.host;
-        _portController.text = service.port.toString();
-        _pathController.text = service.binaryPath;
-        _argsController.text = service.arguments;
-        _firebaseAllowed = allowed;
-        _originalHost = _hostController.text;
-        _originalPort = _portController.text;
-        _originalPath = _pathController.text;
-        _originalArgs = _argsController.text;
-        _isDirty = false;
-      });
+      // Android 平台从 config.toml 读取配置
+      if (Platform.isAndroid) {
+        try {
+          final config = await ZeroClawChannel.parseConfig();
+          final host = config['host'] as String? ?? '127.0.0.1';
+          final port = config['port'] as int? ?? 42617;
+          final publicMode = config['public_mode'] as bool? ?? false;
+
+          setState(() {
+            _hostController.text = publicMode ? '0.0.0.0' : host;
+            _portController.text = port.toString();
+            _pathController.text = service.binaryPath;
+            _argsController.text = service.arguments;
+            _firebaseAllowed = allowed;
+            _originalHost = _hostController.text;
+            _originalPort = _portController.text;
+            _originalPath = _pathController.text;
+            _originalArgs = _argsController.text;
+            _isDirty = false;
+          });
+        } catch (_) {
+          // 解析失败时使用默认值
+          setState(() {
+            _hostController.text = service.publicMode ? '0.0.0.0' : service.host;
+            _portController.text = service.port.toString();
+            _pathController.text = service.binaryPath;
+            _argsController.text = service.arguments;
+            _firebaseAllowed = allowed;
+            _originalHost = _hostController.text;
+            _originalPort = _portController.text;
+            _originalPath = _pathController.text;
+            _originalArgs = _argsController.text;
+            _isDirty = false;
+          });
+        }
+      } else {
+        // 其他平台从 ServiceManager 加载
+        setState(() {
+          _hostController.text = service.publicMode ? '0.0.0.0' : service.host;
+          _portController.text = service.port.toString();
+          _pathController.text = service.binaryPath;
+          _argsController.text = service.arguments;
+          _firebaseAllowed = allowed;
+          _originalHost = _hostController.text;
+          _originalPort = _portController.text;
+          _originalPath = _pathController.text;
+          _originalArgs = _argsController.text;
+          _isDirty = false;
+        });
+      }
     }
 
     // 恢复监听器
@@ -200,6 +238,7 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
     final service = context.read<ServiceManager>();
     final port = int.tryParse(_portController.text);
     final wasRunning = service.status == ServiceStatus.running;
+    final isPublicMode = _hostController.text == '0.0.0.0';
 
     try {
       if (port != null) {
@@ -212,8 +251,19 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
           port,
           binaryPath: binaryArg,
           arguments: _argsController.text,
-          publicMode: service.publicMode,
+          publicMode: isPublicMode,
         );
+
+        // Android 平台：写入 config.toml
+        if (Platform.isAndroid) {
+          final tomlContent = '''[runtime]
+profile = "zeroclaw"
+host = "${_hostController.text}"
+port = $port
+public_mode = $isPublicMode
+''';
+          await ZeroClawChannel.saveConfig(tomlContent);
+        }
       }
     } catch (e) {
       debugPrint('[ConfigPage] save failed: $e');
@@ -251,10 +301,11 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
 
   Future<void> _togglePublicMode(bool value) async {
     final service = context.read<ServiceManager>();
+    final port = int.tryParse(_portController.text) ?? 42617;
 
     await service.updateConfig(
       value ? '0.0.0.0' : '127.0.0.1',
-      int.tryParse(_portController.text) ?? 18800,
+      port,
       arguments: _argsController.text,
       publicMode: value,
     );
@@ -262,6 +313,17 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
     setState(() {
       _hostController.text = value ? '0.0.0.0' : '127.0.0.1';
     });
+
+    // Android 平台：同步写入 config.toml
+    if (Platform.isAndroid) {
+      final tomlContent = '''[runtime]
+profile = "zeroclaw"
+host = "${value ? '0.0.0.0' : '127.0.0.1'}"
+port = $port
+public_mode = $value
+''';
+      await ZeroClawChannel.saveConfig(tomlContent);
+    }
   }
 
   void _togglePublicModeFromFocus() {

@@ -24,12 +24,8 @@ class ZeroClawAndroidHost(
     }
 
     fun getServiceStatus(): Map<String, Any?> {
-        return mapOf(
-            "isRunning" to ZeroClawService.isRunning,
-            "pid" to ZeroClawService.processId,
-            "lastLog" to ZeroClawService.lastLog,
+        return ZeroClawService.getServiceStatus(context) + mapOf(
             "profileId" to profile.id,
-            "configPath" to ZeroClawService.getConfigPath(context),
         )
     }
 
@@ -95,7 +91,7 @@ class ZeroClawAndroidHost(
 
     fun getConfigPath(): String = ZeroClawService.getConfigPath(context)
 
-    fun getHomePath(): String = getWorkspacePath()
+    fun getHomePath(): String = ZeroClawService.getHomePath(context)
 
     fun logRuntimeInfo() {
         Log.i(TAG, "Active profile: ${profile.id}")

@@ -147,7 +147,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
   List<String> get logs => List.unmodifiable(_logs);
 
   String _host = '127.0.0.1';
-  int _port = 18800;
+  int _port = 42617;
   String _binaryPath = '';
   String _arguments = '';
   bool _publicMode = false;
@@ -234,7 +234,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     final prefs = await SharedPreferences.getInstance();
     _host = prefs.getString('host') ?? '127.0.0.1';
-    _port = prefs.getInt('port') ?? 18800;
+    _port = prefs.getInt('port') ?? 42617;
     _binaryPath = prefs.getString('binaryPath') ?? '';
     _arguments = prefs.getString('arguments') ?? '';
     _publicMode = prefs.getBool('publicMode') ?? false;
@@ -260,7 +260,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     if (Platform.isAndroid) {
-      _port = 18800;
+      _port = 42617;
       _host = '127.0.0.1';
       try {
         _autoStart = await ZeroClawChannel.getAutoStart();

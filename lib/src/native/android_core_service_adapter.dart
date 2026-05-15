@@ -17,7 +17,7 @@ class AndroidCoreServiceAdapter implements CoreServiceAdapter {
   Future<bool> startService({int? port, String? args}) async {
     try {
       final Map<String, Object?> params = {
-        'port': port ?? 18800,
+        'port': port ?? 42617,
         'args': args ?? '',
       };
       final result = await _channel.invokeMethod<bool>('startService', params);
@@ -106,7 +106,7 @@ class AndroidCoreServiceAdapter implements CoreServiceAdapter {
   @override
   Future<String> getWorkspacePath() async {
     try {
-      final result = await _channel.invokeMethod<String>('getHomePath');
+      final result = await _channel.invokeMethod<String>('getWorkspacePath');
       return result ?? '';
     } catch (_) {
       return '';

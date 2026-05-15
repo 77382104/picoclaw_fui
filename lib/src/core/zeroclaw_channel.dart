@@ -1,13 +1,51 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+class ZeroClawDashboardInfo {
+  const ZeroClawDashboardInfo({
+    required this.url,
+    required this.supportsEmbeddedWebView,
+    required this.requiresAuth,
+    required this.authMode,
+    required this.token,
+    required this.headers,
+  });
+
+  final String url;
+  final bool supportsEmbeddedWebView;
+  final bool requiresAuth;
+  final String authMode;
+  final String? token;
+  final Map<String, String> headers;
+
+  factory ZeroClawDashboardInfo.fromMap(Map<String, dynamic> map) {
+    return ZeroClawDashboardInfo(
+      url: map['url'] as String? ?? '',
+      supportsEmbeddedWebView:
+          map['supportsEmbeddedWebView'] as bool? ?? true,
+      requiresAuth: map['requiresAuth'] as bool? ?? false,
+      authMode: map['authMode'] as String? ?? 'none',
+      token: map['token'] as String?,
+      headers: Map<String, String>.from(
+        (map['headers'] as Map?)?.map(
+              (key, value) => MapEntry(
+                key.toString(),
+                value?.toString() ?? '',
+              ),
+            ) ??
+            const {},
+      ),
+    );
+  }
+}
+
 /// ZeroClaw 原生 MethodChannel 客户端。
 /// 仅在 Android 平台可用，用于与 Kotlin 原生服务层通信。
 class ZeroClawChannel {
   static const _channel = MethodChannel('com.sipeed.zeroclaw/zeroclaw');
 
   /// 启动 ZeroClaw 前台服务
-  static Future<bool> startService({int port = 18800, String args = ''}) async {
+  static Future<bool> startService({int port = 42617, String args = ''}) async {
     final result = await _channel.invokeMethod<bool>('startService', {
       'port': port,
       'args': args,
@@ -43,6 +81,12 @@ class ZeroClawChannel {
     return result ?? '';
   }
 
+  /// 解析 config.toml 中的配置参数
+  static Future<Map<String, dynamic>> parseConfig() async {
+    final result = await _channel.invokeMethod<Map>('parseConfig');
+    return Map<String, dynamic>.from(result ?? {});
+  }
+
   /// 保存 config.toml 内容
   static Future<bool> saveConfig(String content) async {
     final result = await _channel.invokeMethod<bool>('saveConfig', {
@@ -54,6 +98,12 @@ class ZeroClawChannel {
   /// 获取完整日志
   static Future<String> getFullLog() async {
     final result = await _channel.invokeMethod<String>('getFullLog');
+    return result ?? '';
+  }
+
+  /// 读取 ZeroClaw runtime 日志文件内容
+  static Future<String> getRuntimeLogFileContent() async {
+    final result = await _channel.invokeMethod<String>('getRuntimeLogFileContent');
     return result ?? '';
   }
 
@@ -91,6 +141,13 @@ class ZeroClawChannel {
   static Future<String> getRuntimeToken() async {
     final result = await _channel.invokeMethod<String>('getRuntimeToken');
     return result ?? '';
+  }
+
+  static Future<ZeroClawDashboardInfo> getDashboardInfo() async {
+    final result = await _channel.invokeMethod<Map>('getDashboardInfo');
+    return ZeroClawDashboardInfo.fromMap(
+      Map<String, dynamic>.from(result ?? const {}),
+    );
   }
 
   /// 获取安全的设备信息（避免敏感标识符）

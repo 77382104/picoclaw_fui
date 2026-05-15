@@ -5,8 +5,13 @@ import 'webview_nav_bar.dart';
 
 class WebViewAndroid extends StatefulWidget {
   final String url;
+  final Map<String, String> headers;
 
-  const WebViewAndroid({super.key, required this.url});
+  const WebViewAndroid({
+    super.key,
+    required this.url,
+    this.headers = const {},
+  });
 
   @override
   State<WebViewAndroid> createState() => _WebViewAndroidState();
@@ -42,7 +47,10 @@ class _WebViewAndroidState extends State<WebViewAndroid> {
           },
         ),
       );
-    _controller!.loadRequest(Uri.parse(widget.url));
+    _controller!.loadRequest(
+      Uri.parse(widget.url),
+      headers: widget.headers,
+    );
   }
 
   @override
