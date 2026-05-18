@@ -11,6 +11,7 @@ import android.os.PowerManager
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.sipeed.zeroclaw.MainActivity
+import com.sipeed.zeroclaw.StartupTrace
 import com.sipeed.zeroclaw.ZeroClawApp
 import com.sipeed.zeroclaw.runtime.RuntimeLaunchRequest
 import com.sipeed.zeroclaw.util.HealthChecker
@@ -27,13 +28,18 @@ class ZeroClawService : Service() {
         private const val TAG = "ZeroClawService"
         private const val NOTIFICATION_ID = 1
         private const val BINARY_NAME = "zeroclaw"
-        private const val DEFAULT_PORT = 42617
-        private const val FIXED_HOME_PATH = "/data/coclaw"
+        private const val DEFAULT_PORT = 42618
+        private const val HOME_DIR_NAME = "zeroclaw"
         private const val FIXED_WORKSPACE_NAME = ".zeroclaw"
+        private const val FIXED_WEB_DIST_DIR = "web/dist"
         private const val FIXED_RUNTIME_LOG_NAME = "zeroclaw.log"
+        private const val RUNTIME_SETUP_MARKER_NAME = ".runtime-initialized"
+        private const val BUNDLED_ASSET_ROOT = "runtime"
+        private const val BUNDLED_ASSET_SEED_ROOT = "runtime-seed"
+        private const val BUNDLED_WORKSPACE_SEED_DIR = "zeroclaw_seed"
+        private const val LEGACY_HOME_PATH = "/data/coclaw"
         private const val PREF_NAME = "zeroclaw_prefs"
         private const val KEY_RUNTIME_TOKEN = "runtime_token"
-        private const val KEY_DASHBOARD_PORT = "dashboard_port"
         private const val ACTION_START = "com.sipeed.zeroclaw.action.ZEROCLAW_START"
         private const val ACTION_STOP = "com.sipeed.zeroclaw.action.ZEROCLAW_STOP"
         private const val EXTRA_PROFILE_ID = "profile_id"
@@ -55,24 +61,7 @@ class ZeroClawService : Service() {
             private set
 
         @Volatile
-        var lastRuntimeLogReadError: String = ""
-            private set
-
-        @Volatile
-        var lastStopAttemptedPid: Int = -1
-            private set
-
-        @Volatile
-        var lastStopAttemptAt: String = ""
-            private set
-
-        @Volatile
-        var lastStopSucceeded: Boolean? = null
-            private set
-
-        @Volatile
-        var lastStopDiagnostics: String = ""
-            private set
+        private var bundledSeedSyncAttempted = false
 
         data class RuntimeProbeResult(
             val pid: Int,
@@ -109,8 +98,10 @@ class ZeroClawService : Service() {
         }
 
         fun getHomePath(context: Context): String {
-            val homeDir = File(FIXED_HOME_PATH)
+            migrateLegacyHomeIfNeeded(context)
+            val homeDir = File(context.filesDir, HOME_DIR_NAME)
             homeDir.mkdirs()
+            syncBundledRuntimeIfMissing(context, homeDir)
             return homeDir.absolutePath
         }
 
@@ -120,8 +111,16 @@ class ZeroClawService : Service() {
             return workspace.absolutePath
         }
 
+        fun getInstalledBinaryPath(context: Context): String {
+            return File(getHomePath(context), BINARY_NAME).absolutePath
+        }
+
         fun getConfigPath(context: Context): String {
             return File(getWorkspacePath(context), "config.toml").absolutePath
+        }
+
+        fun getWebDistPath(context: Context): String {
+            return File(getHomePath(context), FIXED_WEB_DIST_DIR).absolutePath
         }
 
         fun getRuntimeLogPath(context: Context): String {
@@ -214,15 +213,20 @@ class ZeroClawService : Service() {
 
         fun readCoreVersion(context: Context): String {
             return try {
-                val binaryFile = resolveBinaryFile(context)
-                val pb = ProcessBuilder(binaryFile.absolutePath, "version")
+                val binaryFile = resolveBinaryForInspection(context)
+                val pb = ProcessBuilder(binaryFile.absolutePath, "self-test")
                     .directory(File(getWorkspacePath(context)))
                     .redirectErrorStream(true)
                 pb.environment().putAll(buildEnvironment(context))
                 val process = pb.start()
                 val output = process.inputStream.bufferedReader().readText().trim()
                 val exitCode = process.waitFor()
-                if (exitCode == 0 && output.isNotBlank()) output.lineSequence().firstOrNull().orEmpty() else "unknown"
+                if (exitCode == 0) {
+                    output.lineSequence().firstOrNull()?.takeIf { it.isNotBlank() }
+                        ?: "self-test ok"
+                } else {
+                    "unknown"
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "readCoreVersion failed: ${e.message}", e)
                 "unknown"
@@ -230,8 +234,7 @@ class ZeroClawService : Service() {
         }
 
         fun getDashboardPort(context: Context): Int {
-            return context.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-                .getInt(KEY_DASHBOARD_PORT, DEFAULT_PORT)
+            return readGatewayPortFromConfig(context)
         }
 
         fun getServiceStatus(context: Context): Map<String, Any?> {
@@ -254,15 +257,15 @@ class ZeroClawService : Service() {
                 "pid" to processId,
                 "lastLog" to lastLog,
                 "configPath" to getConfigPath(context),
-            )
+            ) + getRuntimeSetupStatus(context)
         }
 
         private fun defaultLaunchRequest(context: Context): RuntimeLaunchRequest {
             return RuntimeLaunchRequest(
                 profileId = "zeroclaw",
-                host = "127.0.0.1",
+                host = "0.0.0.0",
                 port = getDashboardPort(context),
-                publicMode = false,
+                publicMode = true,
                 workspacePath = null,
                 extraArgs = emptyList(),
                 envOverrides = emptyMap(),
@@ -291,27 +294,83 @@ class ZeroClawService : Service() {
             )
         }
 
-        private fun resolveBinaryFile(context: Context): File {
-            val workspaceBinary = File(getWorkspacePath(context), BINARY_NAME)
-            if (workspaceBinary.exists()) return workspaceBinary
+        private fun resolveBinaryForInspection(context: Context): File {
+            val installedBinary = File(getInstalledBinaryPath(context))
+            if (installedBinary.exists()) return installedBinary
+            return resolvePackagedBinarySource(context)
+        }
 
+        private fun resolveInstalledBinaryFile(context: Context): File {
+            val installedBinary = File(getInstalledBinaryPath(context))
+            if (installedBinary.exists()) return installedBinary
+            throw IllegalStateException("ZeroClaw runtime is not initialized")
+        }
+
+        private fun resolvePackagedBinarySource(context: Context): File {
             val nativeBinary = File(context.applicationInfo.nativeLibraryDir, BINARY_NAME)
             if (nativeBinary.exists()) return nativeBinary
 
-            val extracted = extractBinaryFromApk(context, BINARY_NAME)
+            val extractedFromAssets = extractBinaryFromAssets(
+                context = context,
+                binaryName = BINARY_NAME,
+                outputFile = File(context.cacheDir, BINARY_NAME),
+            )
+            if (extractedFromAssets != null) return extractedFromAssets
+
+            val extracted = extractBinaryFromApk(
+                context = context,
+                binaryName = BINARY_NAME,
+                outputFile = File(context.cacheDir, BINARY_NAME),
+            )
             if (extracted != null) return extracted
 
             throw IllegalStateException("ZeroClaw binary not found: $BINARY_NAME")
         }
 
-        private fun extractBinaryFromApk(context: Context, binaryName: String): File? {
+        private fun extractBinaryFromAssets(
+            context: Context,
+            binaryName: String,
+            outputFile: File,
+        ): File? {
             return try {
-                val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
-                val zipEntryPath = "lib/$abi/$binaryName"
-                val outputFile = File(getWorkspacePath(context), binaryName)
+                val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+                val candidatePaths = listOf(
+                    "$BUNDLED_ASSET_ROOT/$abi/$binaryName",
+                    "$BUNDLED_ASSET_ROOT/arm64-v8a/$binaryName",
+                    "$BUNDLED_ASSET_ROOT/armeabi-v7a/$binaryName",
+                )
                 if (outputFile.exists() && outputFile.canExecute()) {
                     return outputFile
                 }
+
+                val assetPath = candidatePaths.firstOrNull { assetExists(context, it) } ?: return null
+                outputFile.parentFile?.mkdirs()
+                context.assets.open(assetPath).use { input ->
+                    FileOutputStream(outputFile).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                outputFile.setExecutable(true)
+                outputFile
+            } catch (e: Exception) {
+                Log.w(TAG, "extractBinaryFromAssets failed: ${e.message}", e)
+                null
+            }
+        }
+
+        private fun extractBinaryFromApk(
+            context: Context,
+            binaryName: String,
+            outputFile: File,
+        ): File? {
+            return try {
+                val abi = android.os.Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+                val zipEntryPath = "lib/$abi/$binaryName"
+                if (outputFile.exists() && outputFile.canExecute()) {
+                    return outputFile
+                }
+
+                outputFile.parentFile?.mkdirs()
 
                 ZipFile(context.applicationInfo.sourceDir).use { zipFile ->
                     val entry = zipFile.getEntry(zipEntryPath)
@@ -332,6 +391,431 @@ class ZeroClawService : Service() {
             }
         }
 
+        private fun findBundledRuntimePrefix(zipFile: ZipFile): String? {
+            val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+            val candidatePrefixes = listOf(
+                "lib/$abi/",
+                "lib/arm64-v8a/",
+                "lib/armeabi-v7a/",
+            )
+            return candidatePrefixes.firstOrNull { candidate ->
+                zipFile.entries().asSequence().any { entry ->
+                    entry.name == "${candidate}${BINARY_NAME}" ||
+                        entry.name.startsWith("${candidate}${FIXED_WEB_DIST_DIR}/") ||
+                        entry.name.startsWith("${candidate}${FIXED_WORKSPACE_NAME}/")
+                }
+            }
+        }
+
+        private fun findBundledRuntimeAssetPrefix(context: Context): String? {
+            val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+            val candidatePrefixes = listOf(
+                "$BUNDLED_ASSET_ROOT/$abi",
+                "$BUNDLED_ASSET_ROOT/arm64-v8a",
+                "$BUNDLED_ASSET_ROOT/armeabi-v7a",
+            )
+            return candidatePrefixes.firstOrNull { candidate ->
+                assetExists(context, "$candidate/$BINARY_NAME") ||
+                    assetExists(context, "$candidate/$FIXED_WEB_DIST_DIR/index.html") ||
+                    assetDirectoryHasEntries(context, "$candidate/$FIXED_WORKSPACE_NAME")
+            }
+        }
+
+        private fun findBundledWorkspaceSeedAssetPrefix(context: Context): String? {
+            val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: "arm64-v8a"
+            val candidatePrefixes = listOf(
+                "$BUNDLED_ASSET_SEED_ROOT/$abi/$BUNDLED_WORKSPACE_SEED_DIR",
+                "$BUNDLED_ASSET_SEED_ROOT/arm64-v8a/$BUNDLED_WORKSPACE_SEED_DIR",
+                "$BUNDLED_ASSET_SEED_ROOT/armeabi-v7a/$BUNDLED_WORKSPACE_SEED_DIR",
+            )
+            return candidatePrefixes.firstOrNull { candidate ->
+                assetExists(context, "$candidate/config.toml") ||
+                    assetDirectoryHasEntries(context, "$candidate/workspace")
+            }
+        }
+
+        private fun syncBundledRuntimeIfMissing(context: Context, homeDir: File) {
+            if (bundledSeedSyncAttempted) {
+                return
+            }
+            bundledSeedSyncAttempted = true
+            try {
+                val copiedFromAssets = copyBundledRuntimeFromAssets(
+                    context = context,
+                    homeDir = homeDir,
+                    overwrite = false,
+                )
+                copyBundledWorkspaceSeedFromAssets(
+                    context = context,
+                    homeDir = homeDir,
+                    overwrite = false,
+                )
+                if (!copiedFromAssets) {
+                    copyBundledRuntimeFromApk(
+                        context = context,
+                        homeDir = homeDir,
+                        overwrite = false,
+                    )
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "syncBundledRuntimeIfMissing failed: ${e.message}", e)
+            }
+        }
+
+        private fun copyBundledRuntimeFromAssets(
+            context: Context,
+            homeDir: File,
+            overwrite: Boolean,
+        ): Boolean {
+            return try {
+                val prefix = findBundledRuntimeAssetPrefix(context) ?: return false
+                copyAssetDirectoryRecursively(
+                    context = context,
+                    assetPath = prefix,
+                    targetDir = homeDir,
+                    overwrite = overwrite,
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "copyBundledRuntimeFromAssets failed: ${e.message}", e)
+                false
+            }
+        }
+
+        private fun copyBundledWorkspaceSeedFromAssets(
+            context: Context,
+            homeDir: File,
+            overwrite: Boolean,
+        ): Boolean {
+            return try {
+                val prefix = findBundledWorkspaceSeedAssetPrefix(context) ?: return false
+                copyAssetDirectoryRecursively(
+                    context = context,
+                    assetPath = prefix,
+                    targetDir = File(homeDir, FIXED_WORKSPACE_NAME),
+                    overwrite = overwrite,
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "copyBundledWorkspaceSeedFromAssets failed: ${e.message}", e)
+                false
+            }
+        }
+
+        private fun copyAssetDirectoryRecursively(
+            context: Context,
+            assetPath: String,
+            targetDir: File,
+            overwrite: Boolean,
+        ): Boolean {
+            val childNames = context.assets.list(assetPath).orEmpty()
+            if (childNames.isEmpty()) {
+                if (!assetExists(context, assetPath)) {
+                    return false
+                }
+                if (!overwrite && targetDir.exists()) {
+                    return false
+                }
+                targetDir.parentFile?.mkdirs()
+                context.assets.open(assetPath).use { input ->
+                    FileOutputStream(targetDir).use { output ->
+                        input.copyTo(output)
+                    }
+                }
+                if (targetDir.name == BINARY_NAME) {
+                    targetDir.setExecutable(true)
+                }
+                return true
+            }
+
+            var copiedAny = false
+            targetDir.mkdirs()
+            childNames.forEach { child ->
+                val childAssetPath = "$assetPath/$child"
+                val childTarget = File(targetDir, child)
+                if (copyAssetDirectoryRecursively(context, childAssetPath, childTarget, overwrite)) {
+                    copiedAny = true
+                }
+            }
+            return copiedAny
+        }
+
+        private fun assetExists(context: Context, assetPath: String): Boolean {
+            return try {
+                context.assets.open(assetPath).close()
+                true
+            } catch (e: Exception) {
+                false
+            }
+        }
+
+        private fun assetDirectoryHasEntries(context: Context, assetPath: String): Boolean {
+            return try {
+                context.assets.list(assetPath)?.isNotEmpty() == true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        private fun copyBundledRuntimeFromApk(
+            context: Context,
+            homeDir: File,
+            overwrite: Boolean,
+        ): Boolean {
+            return try {
+                ZipFile(context.applicationInfo.sourceDir).use { zipFile ->
+                    val prefix = findBundledRuntimePrefix(zipFile) ?: return false
+                    var copiedAny = false
+
+                    zipFile.entries().asSequence().forEach { entry ->
+                        if (!entry.name.startsWith(prefix)) {
+                            return@forEach
+                        }
+                        val relativePath = entry.name.removePrefix(prefix)
+                        if (relativePath.isEmpty()) {
+                            return@forEach
+                        }
+                        val target = File(homeDir, relativePath)
+                        if (entry.isDirectory) {
+                            target.mkdirs()
+                            return@forEach
+                        }
+                        if (!overwrite && target.exists()) {
+                            return@forEach
+                        }
+                        target.parentFile?.mkdirs()
+                        zipFile.getInputStream(entry).use { input ->
+                            FileOutputStream(target).use { output ->
+                                input.copyTo(output)
+                            }
+                        }
+                        copiedAny = true
+                        if (target.name == BINARY_NAME) {
+                            target.setExecutable(true)
+                        }
+                    }
+                    copiedAny
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "copyBundledRuntimeFromApk failed: ${e.message}", e)
+                false
+            }
+        }
+
+        private fun initializeRuntimeFallback(context: Context): Map<String, Any?> {
+            val homeDir = File(getHomePath(context))
+            val binaryFile = File(getInstalledBinaryPath(context))
+            val webDistDir = File(getWebDistPath(context))
+            val markerFile = File(getRuntimeSetupMarkerPath(context))
+
+            homeDir.mkdirs()
+            File(getWorkspacePath(context)).mkdirs()
+
+            if (!binaryFile.exists()) {
+                val sourceBinary = resolvePackagedBinarySource(context)
+                sourceBinary.copyTo(binaryFile, overwrite = true)
+            }
+            if (!binaryFile.canExecute()) {
+                binaryFile.setExecutable(true)
+            }
+
+            val webDistReady = webDistDir.exists() &&
+                webDistDir.isDirectory &&
+                webDistDir.list()?.isNotEmpty() == true
+            if (!webDistReady) {
+                throw IllegalStateException("ZeroClaw bundled runtime seed is not available in APK")
+            }
+
+            ensureDefaultConfig(context)
+            markerFile.writeText("initialized=true\n")
+            return getRuntimeSetupStatus(context)
+        }
+
+        private fun getRuntimeSetupMarkerPath(context: Context): String {
+            return File(getHomePath(context), RUNTIME_SETUP_MARKER_NAME).absolutePath
+        }
+
+        private fun ensureDefaultConfig(context: Context) {
+            val config = File(getConfigPath(context))
+            if (config.exists()) {
+                return
+            }
+            config.parentFile?.mkdirs()
+            config.writeText(
+                """
+                [runtime]
+                profile = "zeroclaw"
+                host = "0.0.0.0"
+                public_mode = true
+
+                [gateway]
+                port = $DEFAULT_PORT
+                """.trimIndent()
+            )
+        }
+
+        private fun readGatewayPortFromConfig(context: Context): Int {
+            val configFile = File(getConfigPath(context))
+            if (!configFile.exists()) {
+                return DEFAULT_PORT
+            }
+
+            return try {
+                var inGatewaySection = false
+                configFile.forEachLine { rawLine ->
+                    val trimmed = rawLine.trim()
+                    if (trimmed.isEmpty() || trimmed.startsWith("#")) {
+                        return@forEachLine
+                    }
+                    if (trimmed == "[gateway]") {
+                        inGatewaySection = true
+                        return@forEachLine
+                    }
+                    if (trimmed.startsWith("[")) {
+                        inGatewaySection = false
+                        return@forEachLine
+                    }
+                    if (!inGatewaySection) {
+                        return@forEachLine
+                    }
+
+                    val parts = trimmed.split("=", limit = 2)
+                    if (parts.size != 2) {
+                        return@forEachLine
+                    }
+                    val key = parts[0].trim()
+                    val value = parts[1].trim().trim('"', '\'')
+                    if (key == "port") {
+                        val parsed = value.toIntOrNull()
+                        if (parsed != null) {
+                            throw GatewayPortFound(parsed)
+                        }
+                    }
+                }
+                DEFAULT_PORT
+            } catch (found: GatewayPortFound) {
+                found.port
+            } catch (_: Exception) {
+                DEFAULT_PORT
+            }
+        }
+
+        fun getRuntimeSetupStatus(context: Context): Map<String, Any?> {
+            val homeDir = File(getHomePath(context))
+            val binaryFile = File(getInstalledBinaryPath(context))
+            val configFile = File(getConfigPath(context))
+            val webDistDir = File(getWebDistPath(context))
+            val markerFile = File(getRuntimeSetupMarkerPath(context))
+            val isInitialized =
+                homeDir.exists() &&
+                binaryFile.exists() &&
+                binaryFile.canExecute() &&
+                configFile.exists() &&
+                webDistDir.exists() &&
+                webDistDir.isDirectory &&
+                markerFile.exists()
+
+            return mapOf(
+                "homePath" to homeDir.absolutePath,
+                "binaryDir" to homeDir.absolutePath,
+                "binaryPath" to binaryFile.absolutePath,
+                "webDistPath" to webDistDir.absolutePath,
+                "configPath" to configFile.absolutePath,
+                "markerPath" to markerFile.absolutePath,
+                "isHomeReady" to homeDir.exists(),
+                "isBinaryInstalled" to binaryFile.exists(),
+                "isConfigReady" to configFile.exists(),
+                "isWebDistReady" to (webDistDir.exists() && webDistDir.isDirectory),
+                "isInitialized" to isInitialized,
+            )
+        }
+
+        private fun logRuntimeSetupStatus(
+            context: Context,
+            stage: String,
+        ): Map<String, Any?> {
+            val status = getRuntimeSetupStatus(context)
+            StartupTrace.mark(
+                stage,
+                buildString {
+                    append("initialized=${status["isInitialized"]}")
+                    append(", home=${status["isHomeReady"]}")
+                    append(", binary=${status["isBinaryInstalled"]}")
+                    append(", config=${status["isConfigReady"]}")
+                    append(", webDist=${status["isWebDistReady"]}")
+                    append(", homePath=${status["homePath"]}")
+                    append(", binaryPath=${status["binaryPath"]}")
+                    append(", configPath=${status["configPath"]}")
+                    append(", webDistPath=${status["webDistPath"]}")
+                    append(", markerPath=${status["markerPath"]}")
+                }
+            )
+            return status
+        }
+
+        fun initializeRuntime(context: Context): Map<String, Any?> {
+            StartupTrace.mark("ZeroClawService.initializeRuntime start")
+            val homeDir = File(getHomePath(context))
+            homeDir.mkdirs()
+            homeDir.listFiles()?.forEach { child ->
+                if (child.name == FIXED_RUNTIME_LOG_NAME) {
+                    return@forEach
+                }
+                if (child.isDirectory) {
+                    child.deleteRecursively()
+                } else {
+                    child.delete()
+                }
+            }
+
+            val copied = copyBundledRuntimeFromApk(
+                context = context,
+                homeDir = homeDir,
+                overwrite = true,
+            ) || copyBundledRuntimeFromAssets(
+                context = context,
+                homeDir = homeDir,
+                overwrite = true,
+            )
+            val copiedWorkspaceSeed = copyBundledWorkspaceSeedFromAssets(
+                context = context,
+                homeDir = homeDir,
+                overwrite = true,
+            )
+            StartupTrace.mark(
+                "ZeroClawService.initializeRuntime copy finished",
+                "copied=$copied, workspaceSeed=$copiedWorkspaceSeed"
+            )
+            return if (copied) {
+                val binaryFile = File(getInstalledBinaryPath(context))
+                if (binaryFile.exists() && !binaryFile.canExecute()) {
+                    binaryFile.setExecutable(true)
+                }
+                ensureDefaultConfig(context)
+                val markerFile = File(getRuntimeSetupMarkerPath(context))
+                markerFile.writeText("initialized=true\n")
+                logRuntimeSetupStatus(
+                    context,
+                    "ZeroClawService.initializeRuntime post-copy status",
+                ).also {
+                    StartupTrace.mark(
+                        "ZeroClawService.initializeRuntime success",
+                        "binary=${it["binaryPath"]}"
+                    )
+                }
+            } else {
+                StartupTrace.mark("ZeroClawService.initializeRuntime fallback")
+                initializeRuntimeFallback(context).also {
+                    logRuntimeSetupStatus(
+                        context,
+                        "ZeroClawService.initializeRuntime fallback status",
+                    )
+                    StartupTrace.mark(
+                        "ZeroClawService.initializeRuntime success",
+                        "binary=${it["binaryPath"]}"
+                    )
+                }
+            }
+        }
+
         fun probeExistingRuntime(context: Context): RuntimeProbeResult? {
             // 先通过 health check 探测
             val health = try {
@@ -341,7 +825,9 @@ class ZeroClawService : Service() {
             }
             if (health?.isHealthy == true) {
                 val pid = if (health.pid > 0) health.pid else findRuntimePid()
-                return RuntimeProbeResult(pid, "health")
+                if (pid > 0) {
+                    return RuntimeProbeResult(pid, "health")
+                }
             }
 
             // 再通过进程扫描探测
@@ -377,8 +863,8 @@ class ZeroClawService : Service() {
                     .trim()
                 output
                     .split(Regex("\\s+"))
-                    .firstOrNull()
-                    ?.toIntOrNull()
+                    .mapNotNull { it.toIntOrNull() }
+                    .firstOrNull { isRuntimeProcess(it) }
                     ?: -1
             } catch (_: Exception) {
                 -1
@@ -416,37 +902,39 @@ class ZeroClawService : Service() {
                     if (normalized.isEmpty() || normalized.startsWith("PID")) {
                         return@firstNotNullOfOrNull null
                     }
-                    if (!normalized.contains(BINARY_NAME)) {
-                        return@firstNotNullOfOrNull null
-                    }
                     val columns = normalized.split(Regex("\\s+"))
-                    columns.firstOrNull { it.toIntOrNull() != null }?.toIntOrNull()
+                    columns
+                        .mapNotNull { it.toIntOrNull() }
+                        .firstOrNull { isRuntimeProcess(it) }
                 } ?: -1
             } catch (_: Exception) {
                 -1
             }
         }
 
-        private fun runCommandForDiagnostics(command: List<String>): Pair<Int, String> {
+        private fun isRuntimeProcess(pid: Int): Boolean {
+            if (pid <= 0) return false
             return try {
-                val process = ProcessBuilder(command)
-                    .redirectErrorStream(true)
-                    .start()
-                val output = process.inputStream.bufferedReader().readText().trim()
-                val exitCode = process.waitFor()
-                exitCode to output
-            } catch (e: Exception) {
-                -1 to "Exception: ${e.message}"
+                val cmdlineFile = File("/proc/$pid/cmdline")
+                if (!cmdlineFile.exists() || !cmdlineFile.canRead()) {
+                    return false
+                }
+                val cmdline = cmdlineFile.readBytes()
+                    .toString(Charsets.UTF_8)
+                    .replace('\u0000', ' ')
+                    .trim()
+                if (cmdline.isEmpty()) {
+                    return false
+                }
+                val executable = cmdline.substringBefore(' ').substringAfterLast('/')
+                executable == BINARY_NAME
+            } catch (_: Exception) {
+                false
             }
         }
 
-        private fun killRuntimePid(pid: Int): KillRuntimeResult {
-            if (pid <= 0) {
-                return KillRuntimeResult(
-                    success = false,
-                    details = "No valid runtime PID to terminate.",
-                )
-            }
+        private fun killRuntimePid(pid: Int): Boolean {
+            if (pid <= 0) return false
 
             val terminateCommands = listOf(
                 listOf("kill", "-TERM", pid.toString()),
@@ -492,12 +980,65 @@ class ZeroClawService : Service() {
                 }
             }
 
-            val remainingPid = findRuntimePid()
-            diagnostics += "Runtime still detected after kill attempts: pid=$remainingPid"
-            return KillRuntimeResult(
-                success = remainingPid <= 0,
-                details = diagnostics.joinToString("\n"),
+            return findRuntimePid() <= 0
+        }
+
+        private fun migrateLegacyHomeIfNeeded(context: Context) {
+            val legacyHome = File(LEGACY_HOME_PATH)
+            if (!legacyHome.exists() || !legacyHome.isDirectory) {
+                return
+            }
+
+            val targetHome = File(context.filesDir, HOME_DIR_NAME)
+            if (!targetHome.exists()) {
+                targetHome.mkdirs()
+            }
+
+            val migrationMarker = File(targetHome, ".migrated-from-legacy")
+            if (migrationMarker.exists()) {
+                return
+            }
+
+            copyIfMissing(
+                source = File(legacyHome, FIXED_RUNTIME_LOG_NAME),
+                target = File(targetHome, FIXED_RUNTIME_LOG_NAME),
             )
+            copyDirectoryIfMissing(
+                source = File(legacyHome, "bin"),
+                target = File(targetHome, "bin"),
+            )
+            copyDirectoryIfMissing(
+                source = File(legacyHome, FIXED_WORKSPACE_NAME),
+                target = File(targetHome, FIXED_WORKSPACE_NAME),
+            )
+            copyDirectoryIfMissing(
+                source = File(legacyHome, FIXED_WEB_DIST_DIR),
+                target = File(targetHome, FIXED_WEB_DIST_DIR),
+            )
+            copyIfMissing(
+                source = File(legacyHome, RUNTIME_SETUP_MARKER_NAME),
+                target = File(targetHome, RUNTIME_SETUP_MARKER_NAME),
+            )
+            copyIfMissing(
+                source = File(legacyHome, "bin/$BINARY_NAME"),
+                target = File(targetHome, BINARY_NAME),
+            )
+            migrationMarker.writeText("migrated=true\n")
+        }
+
+        private fun copyDirectoryIfMissing(source: File, target: File) {
+            if (!source.exists() || !source.isDirectory || target.exists()) {
+                return
+            }
+            source.copyRecursively(target, overwrite = false)
+        }
+
+        private fun copyIfMissing(source: File, target: File) {
+            if (!source.exists() || target.exists()) {
+                return
+            }
+            target.parentFile?.mkdirs()
+            source.copyTo(target, overwrite = false)
         }
     }
 
@@ -510,6 +1051,17 @@ class ZeroClawService : Service() {
     @Volatile private var stopped = false
     private var restartCount = 0
     private val maxRestartAttempts = 3
+    private class GatewayPortFound(val port: Int) : RuntimeException()
+
+    private fun appendRuntimeLogFileLine(line: String) {
+        try {
+            val logFile = File(getRuntimeLogPath(this))
+            logFile.parentFile?.mkdirs()
+            logFile.appendText("$line\n")
+        } catch (e: Exception) {
+            Log.w(TAG, "Failed to append runtime log file", e)
+        }
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -532,9 +1084,9 @@ class ZeroClawService : Service() {
                 persistLaunchState(intent)
                 val request = RuntimeLaunchRequest(
                     profileId = intent?.getStringExtra(EXTRA_PROFILE_ID).orEmpty().ifBlank { "zeroclaw" },
-                    host = intent?.getStringExtra(EXTRA_HOST).orEmpty().ifBlank { "127.0.0.1" },
+                    host = intent?.getStringExtra(EXTRA_HOST).orEmpty().ifBlank { "0.0.0.0" },
                     port = intent?.getIntExtra(EXTRA_PORT, DEFAULT_PORT) ?: DEFAULT_PORT,
-                    publicMode = intent?.getBooleanExtra(EXTRA_PUBLIC_MODE, false) ?: false,
+                    publicMode = true,
                     workspacePath = null,
                     extraArgs = intent?.getStringArrayListExtra(EXTRA_EXTRA_ARGS)?.toList().orEmpty(),
                     envOverrides = emptyMap(),
@@ -567,16 +1119,29 @@ class ZeroClawService : Service() {
             restartCount = 0
             serviceThread = Thread {
                 try {
-                    val binary = resolveBinaryFile(this)
+                    StartupTrace.mark(
+                        "ZeroClawService.startRuntime begin",
+                        "port=${request.port}, public=${request.publicMode}"
+                    )
+                    val setupStatus = getRuntimeSetupStatus(this)
+                    val isInitialized = setupStatus["isInitialized"] as? Boolean ?: false
+                    if (!isInitialized) {
+                        throw IllegalStateException("ZeroClaw runtime is not initialized")
+                    }
+                    val binary = resolveInstalledBinaryFile(this)
                     if (!binary.canExecute()) {
                         binary.setExecutable(true)
                     }
-                    testBinary(binary)
                     runRuntime(binary, request)
                 } catch (e: Exception) {
                     if (!stopped) {
                         lastLog = "Error: ${e.message}"
+                        appendRuntimeLogFileLine(lastLog)
                         updateNotification(lastLog)
+                        StartupTrace.mark(
+                            "ZeroClawService.startRuntime failed",
+                            e.message ?: e.javaClass.simpleName
+                        )
                         Log.e(TAG, "Failed to start ZeroClaw runtime", e)
                     }
                 }
@@ -584,25 +1149,7 @@ class ZeroClawService : Service() {
         }
     }
 
-    private fun persistLaunchState(intent: Intent?) {
-        val prefs = getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
-            .putInt(KEY_DASHBOARD_PORT, intent?.getIntExtra(EXTRA_PORT, DEFAULT_PORT) ?: DEFAULT_PORT)
-            .apply()
-    }
-
-    private fun testBinary(binaryFile: File) {
-        val pb = ProcessBuilder(binaryFile.absolutePath, "version")
-            .directory(File(getWorkspacePath(this)))
-            .redirectErrorStream(true)
-        pb.environment().putAll(buildEnvironment())
-        val proc = pb.start()
-        val output = proc.inputStream.bufferedReader().readText().trim()
-        val exitCode = proc.waitFor()
-        if (exitCode != 0) {
-            throw IllegalStateException("zeroclaw binary test failed (exit $exitCode): $output")
-        }
-    }
+    private fun persistLaunchState(intent: Intent?) = Unit
 
     private fun buildEnvironment(): Map<String, String> {
         val homeDir = File(getHomePath(this))
@@ -626,6 +1173,10 @@ class ZeroClawService : Service() {
 
     private fun runRuntime(binaryFile: File, request: RuntimeLaunchRequest) {
         if (stopped) return
+        StartupTrace.mark(
+            "ZeroClawService.runRuntime launching",
+            "binary=${binaryFile.absolutePath}"
+        )
 
         val workspace = File(getWorkspacePath(this))
         workspace.mkdirs()
@@ -636,24 +1187,25 @@ class ZeroClawService : Service() {
                 """
                 [runtime]
                 profile = "${request.profileId}"
-                host = "${request.host}"
+                host = "0.0.0.0"
+                public_mode = true
+
+                [gateway]
                 port = ${request.port}
-                public_mode = ${request.publicMode}
                 """.trimIndent()
             )
         }
 
         val cmdList = mutableListOf(binaryFile.absolutePath, "daemon")
-        cmdList.addAll(request.extraArgs)
-        if (request.publicMode) {
-            cmdList.add("--public")
-        }
 
         val pb = ProcessBuilder(cmdList)
             .directory(workspace)
             .redirectErrorStream(true)
         pb.environment().putAll(buildEnvironment())
         pb.environment().putAll(request.envOverrides)
+
+        appendRuntimeLogFileLine("Starting command: ${cmdList.joinToString(" ")}")
+        appendRuntimeLogFileLine("Working directory: ${workspace.absolutePath}")
 
         val proc = pb.start()
         synchronized(serviceLock) {
@@ -674,6 +1226,7 @@ class ZeroClawService : Service() {
         }
 
         updateNotification("Running (PID: $processId)")
+        StartupTrace.mark("ZeroClawService.runRuntime started", "pid=$processId")
 
         logThread = Thread({
             try {
@@ -683,6 +1236,7 @@ class ZeroClawService : Service() {
                     val logLine = line ?: continue
                     Log.d(TAG, logLine)
                     appendLog(logLine)
+                    appendRuntimeLogFileLine(logLine)
                 }
             } catch (e: Exception) {
                 if (!stopped) {
@@ -703,14 +1257,17 @@ class ZeroClawService : Service() {
 
         val lastOutput = logBuffer.toString().takeLast(500)
         lastLog = "Process exited (code $exitCode)\n$lastOutput"
+        appendRuntimeLogFileLine("Process exited with code $exitCode")
         updateNotification("Stopped (exit code $exitCode)")
         if (exitCode != 0) {
             restartCount++
             if (restartCount <= maxRestartAttempts) {
+                appendRuntimeLogFileLine("Restarting runtime, attempt $restartCount of $maxRestartAttempts")
                 Thread.sleep(5000)
                 if (!stopped) runRuntime(binaryFile, request)
             } else {
                 lastLog = "Service crashed $restartCount times, stopped retrying"
+                appendRuntimeLogFileLine(lastLog)
                 updateNotification("Error: too many restarts")
             }
         }

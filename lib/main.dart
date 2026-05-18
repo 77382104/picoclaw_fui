@@ -6,10 +6,12 @@ import 'package:provider/provider.dart';
 import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
 import 'package:zeroclaw_flutter_ui/src/core/background_service.dart';
 import 'package:zeroclaw_flutter_ui/src/core/app_theme.dart';
+import 'package:zeroclaw_flutter_ui/src/core/startup_trace.dart';
 import 'package:zeroclaw_flutter_ui/src/ui/dashboard_page.dart';
 import 'package:zeroclaw_flutter_ui/src/ui/config_page.dart';
 import 'package:zeroclaw_flutter_ui/src/ui/webview_page.dart';
 import 'package:zeroclaw_flutter_ui/src/ui/log_page.dart';
+import 'package:zeroclaw_flutter_ui/src/ui/chat_page.dart';
 import 'package:tray_manager/tray_manager.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:windows_single_instance/windows_single_instance.dart';
@@ -18,10 +20,14 @@ import 'package:zeroclaw_flutter_ui/src/ui/widgets/adaptive_action_bar.dart';
 import 'package:zeroclaw_flutter_ui/src/ui/widgets/tv_focusable.dart';
 
 void main(List<String> args) async {
+  StartupTrace.mark('main() entered');
   WidgetsFlutterBinding.ensureInitialized();
+  StartupTrace.mark('WidgetsFlutterBinding.ensureInitialized complete');
+  StartupTrace.attachFirstFrameTrace();
 
   // Single Instance Check (Windows only)
   if (Platform.isWindows) {
+    StartupTrace.mark('Windows single instance check start');
     await WindowsSingleInstance.ensureSingleInstance(
       args,
       "zeroclaw_flutter_ui_instance_key",
@@ -30,10 +36,12 @@ void main(List<String> args) async {
         windowManager.focus();
       },
     );
+    StartupTrace.mark('Windows single instance check end');
   }
 
   // Initialize Window Manager (desktop platforms only)
   if (!Platform.isAndroid && !Platform.isIOS) {
+    StartupTrace.mark('Window manager init start');
     await windowManager.ensureInitialized();
     WindowOptions windowOptions = const WindowOptions(
       size: Size(1024, 768),
@@ -47,16 +55,24 @@ void main(List<String> args) async {
       await windowManager.focus();
       await windowManager.setPreventClose(true);
     });
+    StartupTrace.mark('Window manager init end');
   }
 
   if (Platform.isAndroid) {
+    StartupTrace.mark('initializeBackgroundService start');
     await initializeBackgroundService();
+    StartupTrace.mark('initializeBackgroundService end');
   }
 
+  StartupTrace.mark('ServiceManager() create');
   final service = ServiceManager();
+  StartupTrace.mark('ServiceManager.init start');
   await service.init();
+  StartupTrace.mark('ServiceManager.init end');
 
+  StartupTrace.mark('runApp start');
   runApp(ChangeNotifierProvider.value(value: service, child: const MainApp()));
+  StartupTrace.mark('runApp end');
 }
 
 class MainApp extends StatelessWidget {
@@ -64,6 +80,7 @@ class MainApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    StartupTrace.markOnce('MainApp.build');
     final service = context.watch<ServiceManager>();
 
     return MaterialApp(
@@ -108,7 +125,7 @@ class _MainShellState extends State<MainShell>
   }
 
   void _onNavTap(int index) async {
-    if (_selectedIndex == 3 && index != 3 && _configIsDirty) {
+    if (_selectedIndex == 4 && index != 4 && _configIsDirty) {
       final l10n = AppLocalizations.of(context)!;
       final result = await showDialog<bool>(
         context: context,
@@ -151,6 +168,7 @@ class _MainShellState extends State<MainShell>
   @override
   void initState() {
     super.initState();
+    StartupTrace.markOnce('MainShell.initState');
     windowManager.addListener(this);
     if (_supportsTray) {
       trayManager.addListener(this);
@@ -162,6 +180,7 @@ class _MainShellState extends State<MainShell>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    StartupTrace.markOnce('MainShell.didChangeDependencies');
     if (_serviceManager == null) {
       _serviceManager = context.read<ServiceManager>();
       if (_supportsTray) {
@@ -231,6 +250,7 @@ class _MainShellState extends State<MainShell>
 
   @override
   Widget build(BuildContext context) {
+    StartupTrace.markOnce('MainShell.build');
     // Re-init tray when status changes to update menu (disabled states)
     context.watch<ServiceManager>();
 
@@ -255,13 +275,20 @@ class _MainShellState extends State<MainShell>
       ),
       _buildNavButton(
         index: 2,
+        tooltip: 'Chat',
+        icon: Icons.chat_bubble_outline,
+        selectedIcon: Icons.chat_bubble,
+        colorScheme: colorScheme,
+      ),
+      _buildNavButton(
+        index: 3,
         tooltip: 'Logs',
         icon: Icons.article_outlined,
         selectedIcon: Icons.article,
         colorScheme: colorScheme,
       ),
       _buildNavButton(
-        index: 3,
+        index: 4,
         tooltip: 'Settings',
         icon: Icons.settings_outlined,
         selectedIcon: Icons.settings,
@@ -291,6 +318,7 @@ class _MainShellState extends State<MainShell>
                   onGoToDashboard: () => _onNavTap(0),
                 ),
               ),
+              const ChatPage(),
               const LogPage(),
               ConfigPage(
                 onDirtyChanged: _onConfigDirtyChanged,

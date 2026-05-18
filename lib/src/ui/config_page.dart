@@ -55,6 +55,7 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
   final _portController = TextEditingController();
   final _pathController = TextEditingController();
   final _argsController = TextEditingController();
+  final _rawConfigController = TextEditingController();
 
   // Focus nodes for TV navigation
   final _aboutFocusNode = FocusNode();
@@ -76,6 +77,8 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
   String _originalPort = '';
   String _originalPath = '';
   String _originalArgs = '';
+  String _originalRawConfig = '';
+  String _configPath = '';
   bool _isDirty = false;
 
   @override
@@ -95,6 +98,7 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
     _portController.addListener(_markDirty);
     _pathController.addListener(_markDirty);
     _argsController.addListener(_markDirty);
+    _rawConfigController.addListener(_markDirty);
 
     _loadConfig();
   }
@@ -122,7 +126,8 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
         (_hostController.text != _originalHost ||
             _portController.text != _originalPort ||
             _pathController.text != _originalPath ||
-            _argsController.text != _originalArgs)) {
+            _argsController.text != _originalArgs ||
+            _rawConfigController.text != _originalRawConfig)) {
       setState(() => _isDirty = true);
       widget.onDirtyChanged?.call(true);
     }
@@ -137,55 +142,72 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
     _portController.removeListener(_markDirty);
     _pathController.removeListener(_markDirty);
     _argsController.removeListener(_markDirty);
+    _rawConfigController.removeListener(_markDirty);
 
     if (mounted) {
       // Android 平台从 config.toml 读取配置
       if (Platform.isAndroid) {
         try {
+          final rawConfig = await ZeroClawChannel.getConfig();
+          final configPath = await ZeroClawChannel.getConfigPath();
           final config = await ZeroClawChannel.parseConfig();
-          final host = config['host'] as String? ?? '127.0.0.1';
-          final port = config['port'] as int? ?? 42617;
-          final publicMode = config['public_mode'] as bool? ?? false;
+          final host = Platform.isAndroid
+              ? '0.0.0.0'
+              : (config['host'] as String? ?? '127.0.0.1');
+          final port = config['port'] as int? ?? 42618;
+          final publicMode = Platform.isAndroid
+              ? true
+              : (config['public_mode'] as bool? ?? false);
 
           setState(() {
-            _hostController.text = publicMode ? '0.0.0.0' : host;
+            _hostController.text = host;
             _portController.text = port.toString();
             _pathController.text = service.binaryPath;
             _argsController.text = service.arguments;
+            _rawConfigController.text = rawConfig;
+            _configPath = configPath;
             _firebaseAllowed = allowed;
             _originalHost = _hostController.text;
             _originalPort = _portController.text;
             _originalPath = _pathController.text;
             _originalArgs = _argsController.text;
+            _originalRawConfig = _rawConfigController.text;
             _isDirty = false;
           });
         } catch (_) {
           // 解析失败时使用默认值
+          final rawConfig = await ZeroClawChannel.getConfig();
+          final configPath = await ZeroClawChannel.getConfigPath();
           setState(() {
-            _hostController.text = service.publicMode ? '0.0.0.0' : service.host;
+            _hostController.text = Platform.isAndroid ? '0.0.0.0' : service.host;
             _portController.text = service.port.toString();
             _pathController.text = service.binaryPath;
             _argsController.text = service.arguments;
+            _rawConfigController.text = rawConfig;
+            _configPath = configPath;
             _firebaseAllowed = allowed;
             _originalHost = _hostController.text;
             _originalPort = _portController.text;
             _originalPath = _pathController.text;
             _originalArgs = _argsController.text;
+            _originalRawConfig = _rawConfigController.text;
             _isDirty = false;
           });
         }
       } else {
         // 其他平台从 ServiceManager 加载
         setState(() {
-          _hostController.text = service.publicMode ? '0.0.0.0' : service.host;
+          _hostController.text = Platform.isAndroid ? '0.0.0.0' : service.host;
           _portController.text = service.port.toString();
           _pathController.text = service.binaryPath;
           _argsController.text = service.arguments;
+          _configPath = '';
           _firebaseAllowed = allowed;
           _originalHost = _hostController.text;
           _originalPort = _portController.text;
           _originalPath = _pathController.text;
           _originalArgs = _argsController.text;
+          _originalRawConfig = _rawConfigController.text;
           _isDirty = false;
         });
       }
@@ -196,6 +218,7 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
     _portController.addListener(_markDirty);
     _pathController.addListener(_markDirty);
     _argsController.addListener(_markDirty);
+    _rawConfigController.addListener(_markDirty);
   }
 
   @override
@@ -206,6 +229,7 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
     _portController.dispose();
     _pathController.dispose();
     _argsController.dispose();
+    _rawConfigController.dispose();
 
     _aboutFocusNode.dispose();
     _githubFocusNode.dispose();
@@ -239,6 +263,8 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
     final port = int.tryParse(_portController.text);
     final wasRunning = service.status == ServiceStatus.running;
     final isPublicMode = _hostController.text == '0.0.0.0';
+    final rawConfigChanged =
+        Platform.isAndroid && _rawConfigController.text != _originalRawConfig;
 
     try {
       if (port != null) {
@@ -256,13 +282,16 @@ class ConfigPageState extends State<ConfigPage> with WidgetsBindingObserver {
 
         // Android 平台：写入 config.toml
         if (Platform.isAndroid) {
-          final tomlContent = '''[runtime]
-profile = "zeroclaw"
-host = "${_hostController.text}"
-port = $port
-public_mode = $isPublicMode
-''';
+          final tomlContent = rawConfigChanged
+              ? _rawConfigController.text
+              : _buildTomlContent(
+                  host: _hostController.text,
+                  port: port,
+                  publicMode: isPublicMode,
+                );
           await ZeroClawChannel.saveConfig(tomlContent);
+          _rawConfigController.text = tomlContent;
+          await _loadConfig();
         }
       }
     } catch (e) {
@@ -282,6 +311,7 @@ public_mode = $isPublicMode
       _originalPort = _portController.text;
       _originalPath = _pathController.text;
       _originalArgs = _argsController.text;
+      _originalRawConfig = _rawConfigController.text;
       _isDirty = false;
     });
     widget.onDirtyChanged?.call(false);
@@ -299,36 +329,51 @@ public_mode = $isPublicMode
     }
   }
 
-  Future<void> _togglePublicMode(bool value) async {
-    final service = context.read<ServiceManager>();
-    final port = int.tryParse(_portController.text) ?? 42617;
-
-    await service.updateConfig(
-      value ? '0.0.0.0' : '127.0.0.1',
-      port,
-      arguments: _argsController.text,
-      publicMode: value,
-    );
-
-    setState(() {
-      _hostController.text = value ? '0.0.0.0' : '127.0.0.1';
-    });
-
-    // Android 平台：同步写入 config.toml
-    if (Platform.isAndroid) {
-      final tomlContent = '''[runtime]
+  String _buildTomlContent({
+    required String host,
+    required int port,
+    required bool publicMode,
+  }) {
+    return '''[runtime]
 profile = "zeroclaw"
-host = "${value ? '0.0.0.0' : '127.0.0.1'}"
+host = "$host"
+public_mode = $publicMode
+
+[gateway]
 port = $port
-public_mode = $value
 ''';
-      await ZeroClawChannel.saveConfig(tomlContent);
-    }
   }
 
-  void _togglePublicModeFromFocus() {
+  Future<void> _reloadRawConfig() async {
+    if (!Platform.isAndroid) {
+      return;
+    }
+    final rawConfig = await ZeroClawChannel.getConfig();
+    final configPath = await ZeroClawChannel.getConfigPath();
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _rawConfigController.text = rawConfig;
+      _configPath = configPath;
+      _originalRawConfig = rawConfig;
+      _isDirty = false;
+    });
+    widget.onDirtyChanged?.call(false);
+  }
+
+  Future<void> _saveRawConfig() async {
+    if (!Platform.isAndroid) {
+      return;
+    }
     final service = context.read<ServiceManager>();
-    _togglePublicMode(!service.publicMode);
+    final wasRunning = service.status == ServiceStatus.running;
+    await ZeroClawChannel.saveConfig(_rawConfigController.text);
+    await _loadConfig();
+    if (wasRunning) {
+      await service.stop();
+      await service.start();
+    }
   }
 
   Future<bool> _launchExternalUrl(Uri uri) async {
@@ -620,17 +665,19 @@ public_mode = $value
               ),
               const SizedBox(height: 16),
 
-              Selector<ServiceManager, bool>(
-                selector: (_, s) => s.publicMode,
-                builder: (_, isPublicMode, _) => PublicModeToggle(
-                  focusNode: _publicModeFocusNode,
-                  isPublicMode: isPublicMode,
-                  onToggle: _togglePublicModeFromFocus,
-                  onArrowDown: () => _hostFocusNode.requestFocus(),
-                  onArrowUp: () => _aboutFocusNode.requestFocus(),
+              if (!Platform.isAndroid) ...[
+                Selector<ServiceManager, bool>(
+                  selector: (_, s) => s.publicMode,
+                  builder: (_, isPublicMode, _) => PublicModeToggle(
+                    focusNode: _publicModeFocusNode,
+                    isPublicMode: isPublicMode,
+                    onToggle: () {},
+                    onArrowDown: () => _hostFocusNode.requestFocus(),
+                    onArrowUp: () => _aboutFocusNode.requestFocus(),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 16),
+                const SizedBox(height: 16),
+              ],
 
               Text(
                 l10n.address,
@@ -641,16 +688,13 @@ public_mode = $value
               const SizedBox(height: 8),
 
               // Host text field - only depends on `publicMode`
-              Selector<ServiceManager, bool>(
-                selector: (_, s) => s.publicMode,
-                builder: (_, isPublicMode, _) => FocusableTextField(
-                  controller: _hostController,
-                  focusNode: _hostFocusNode,
-                  label: l10n.address,
-                  enabled: !isPublicMode,
-                  nextFocusNode: _portFocusNode,
-                  prevFocusNode: _publicModeFocusNode,
-                ),
+              FocusableTextField(
+                controller: _hostController,
+                focusNode: _hostFocusNode,
+                label: l10n.address,
+                enabled: !Platform.isAndroid,
+                nextFocusNode: _portFocusNode,
+                prevFocusNode: Platform.isAndroid ? _aboutFocusNode : _publicModeFocusNode,
               ),
               const SizedBox(height: 16),
 
@@ -853,6 +897,72 @@ public_mode = $value
                       style: Theme.of(context).textTheme.bodyMedium,
                     ),
                   ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'config.toml',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    color: Theme.of(
+                      context,
+                    ).colorScheme.onSurface.withAlpha(153),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 14,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surface,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.outline.withAlpha(60),
+                    ),
+                  ),
+                  child: Text(
+                    _configPath.isEmpty
+                        ? 'Loading config path...'
+                        : _configPath,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _rawConfigController,
+                  minLines: 10,
+                  maxLines: 18,
+                  decoration: InputDecoration(
+                    hintText: 'Display and edit config.toml here',
+                    alignLabelWithHint: true,
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  style: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 13,
+                    height: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: _reloadRawConfig,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('Reload'),
+                    ),
+                    const SizedBox(width: 12),
+                    FilledButton.icon(
+                      onPressed: _saveRawConfig,
+                      icon: const Icon(Icons.save_outlined),
+                      label: const Text('Save config.toml'),
+                    ),
+                  ],
                 ),
               ],
               const SizedBox(height: 24),

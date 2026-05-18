@@ -1,14 +1,11 @@
-import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:uuid/uuid.dart';
-import 'package:web_socket_channel/web_socket_channel.dart';
-import 'package:web_socket_channel/io.dart';
+import 'package:http/http.dart' as http;
+import 'package:provider/provider.dart';
+import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
 import 'package:zeroclaw_flutter_ui/src/core/zeroclaw_channel.dart';
+import 'dart:convert';
 
-/// 聊天页面 - 通过 WebSocket 与 ZeroClaw Gateway 的 Runtime Protocol 通信
 class ChatPage extends StatefulWidget {
   const ChatPage({super.key});
 
@@ -17,479 +14,516 @@ class ChatPage extends StatefulWidget {
 }
 
 class _ChatPageState extends State<ChatPage> {
-  static const _gatewayHost = '127.0.0.1';
-  static const _gatewayPort = 18790;
-  static const _keySessionId = 'session_id';
-
-  final _messageController = TextEditingController();
-  final _scrollController = ScrollController();
-  final _messages = <_ChatMessage>[];
-  final _uuid = const Uuid();
-
-  WebSocketChannel? _channel;
-  StreamSubscription? _subscription;
-  bool _isConnected = false;
+  static const String _fixedSessionId = 'tes13423671876997913';
+  final TextEditingController _inputController = TextEditingController();
+  final List<_ChatMessage> _messages = [
+    const _ChatMessage(
+      role: 'system',
+      content: 'Loading webchat endpoint from config.toml...',
+    ),
+  ];
+  int _webchatPort = 42617;
+  String _webchatPath = '/response';
+  bool _isLoadingConfig = false;
   bool _isSending = false;
-  late String _sessionId;
-  String _runtimeToken = '';
+  bool _streamResponse = true;
+  String? _configError;
 
   @override
   void initState() {
     super.initState();
-    _initChat();
-  }
-
-  Future<void> _initChat() async {
-    _sessionId = await _getOrCreateSessionId();
-    try {
-      _runtimeToken = await ZeroClawChannel.getRuntimeToken();
-    } catch (_) {
-      _runtimeToken = 'zeroclaw-android-local';
-    }
-    _addMessage(_ChatMessage('正在连接 AI 助手...', _Role.assistant));
-    _connectToGateway();
-  }
-
-  Future<String> _getOrCreateSessionId() async {
-    final prefs = await SharedPreferences.getInstance();
-    var id = prefs.getString(_keySessionId);
-    if (id == null) {
-      id = _uuid.v4();
-      await prefs.setString(_keySessionId, id);
-    }
-    return id;
-  }
-
-  void _connectToGateway() {
-    try {
-      final uri = Uri.parse(
-        'ws://$_gatewayHost:$_gatewayPort/pico/ws?session_id=$_sessionId',
-      );
-      _channel = IOWebSocketChannel.connect(
-        uri,
-        headers: {'Authorization': 'Bearer $_runtimeToken'},
-      );
-
-      _subscription = _channel!.stream.listen(
-        (data) => _handleGatewayMessage(data.toString()),
-        onDone: () {
-          if (mounted) {
-            setState(() {
-              _isConnected = false;
-              _isSending = false;
-            });
-            _addMessage(_ChatMessage('⚠️ 连接已断开', _Role.assistant));
-          }
-        },
-        onError: (error) {
-          if (mounted) {
-            setState(() {
-              _isConnected = false;
-              _isSending = false;
-            });
-            _addMessage(
-              _ChatMessage(
-                '❌ 连接失败: $error\n请确保 ZeroClaw 服务正在运行。',
-                _Role.assistant,
-              ),
-            );
-          }
-        },
-      );
-
-      // WebSocketChannel.connect 成功后不会触发 onOpen 回调，
-      // 通过监听 ready future 来确认连接成功
-      _channel!.ready
-          .then((_) {
-            if (mounted) {
-              setState(() {
-                _isConnected = true;
-                _messages.clear();
-              });
-              _addMessage(
-                _ChatMessage('你好！我是 AI 助手，有什么可以帮你的？', _Role.assistant),
-              );
-            }
-          })
-          .catchError((e) {
-            if (mounted) {
-              setState(() {
-                _isConnected = false;
-              });
-              _addMessage(_ChatMessage('❌ 连接失败: $e', _Role.assistant));
-            }
-          });
-    } catch (e) {
-      _addMessage(_ChatMessage('❌ 连接错误: $e', _Role.assistant));
-    }
-  }
-
-  void _handleGatewayMessage(String text) {
-    try {
-      final msg = jsonDecode(text) as Map<String, dynamic>;
-      final type = msg['type'] as String? ?? '';
-      final payload = msg['payload'] as Map<String, dynamic>?;
-
-      switch (type) {
-        case 'message.create':
-          final content = payload?['content'] as String? ?? '';
-          if (content.isNotEmpty) {
-            setState(() {
-              _removeThinkingMessage();
-              _isSending = false;
-            });
-            _addMessage(_ChatMessage(content, _Role.assistant));
-          }
-          break;
-        case 'message.update':
-          final content = payload?['content'] as String? ?? '';
-          if (content.isNotEmpty) {
-            setState(() {
-              _removeThinkingMessage();
-            });
-            _addMessage(_ChatMessage(content, _Role.assistant));
-          }
-          break;
-        case 'typing.start':
-          if (!_messages.any((m) => m.isThinking)) {
-            _addMessage(
-              _ChatMessage('正在思考...', _Role.assistant, isThinking: true),
-            );
-          }
-          break;
-        case 'typing.stop':
-          // typing stop 由 message.create 隐式处理
-          break;
-        case 'error':
-          final errorMsg = payload?['message'] as String? ?? '未知错误';
-          setState(() {
-            _removeThinkingMessage();
-            _isSending = false;
-          });
-          _addMessage(_ChatMessage('❌ 错误: $errorMsg', _Role.assistant));
-          break;
-        case 'pong':
-          break; // 忽略心跳
-      }
-    } catch (e) {
-      _addMessage(_ChatMessage('❌ 解析消息失败: $e', _Role.assistant));
-    }
-  }
-
-  void _removeThinkingMessage() {
-    _messages.removeWhere((m) => m.isThinking);
-  }
-
-  void _addMessage(_ChatMessage message) {
-    if (!mounted) return;
-    setState(() {
-      _messages.add(message);
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scrollController.hasClients) {
-        _scrollController.animateTo(
-          _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-        );
-      }
-    });
-  }
-
-  void _sendMessage() {
-    final text = _messageController.text.trim();
-    if (text.isEmpty) return;
-
-    if (!_isConnected) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('未连接到 AI 服务，正在重连...')));
-      _connectToGateway();
-      return;
-    }
-
-    _messageController.clear();
-    _addMessage(_ChatMessage(text, _Role.user));
-    _addMessage(_ChatMessage('正在思考...', _Role.assistant, isThinking: true));
-    setState(() => _isSending = true);
-
-    // 通过 WebSocket 发送 Runtime Protocol 消息
-    final picoMsg = jsonEncode({
-      'type': 'message.send',
-      'id': _uuid.v4(),
-      'session_id': _sessionId,
-      'payload': {'content': text},
-    });
-
-    try {
-      _channel?.sink.add(picoMsg);
-    } catch (e) {
-      setState(() {
-        _removeThinkingMessage();
-        _isSending = false;
-      });
-      _addMessage(_ChatMessage('❌ 发送失败，请重试', _Role.assistant));
-    }
-  }
-
-  void _clearChat() async {
-    final prefs = await SharedPreferences.getInstance();
-    _sessionId = _uuid.v4();
-    await prefs.setString(_keySessionId, _sessionId);
-
-    setState(() {
-      _messages.clear();
-      _isSending = false;
-    });
-
-    _subscription?.cancel();
-    _channel?.sink.close();
-    _addMessage(_ChatMessage('正在开始新对话...', _Role.assistant));
-    _connectToGateway();
+    _loadWebchatConfig();
   }
 
   @override
   void dispose() {
-    _subscription?.cancel();
-    _channel?.sink.close();
-    _messageController.dispose();
-    _scrollController.dispose();
+    _inputController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadWebchatConfig() async {
+    if (_isLoadingConfig) {
+      return;
+    }
+
+    setState(() {
+      _isLoadingConfig = true;
+      _configError = null;
+    });
+
+    try {
+      final rawConfig = await ZeroClawChannel.getConfig();
+      final config = _parseWebchatConfig(rawConfig);
+      setState(() {
+        _webchatPort = config.port;
+        _webchatPath = config.listenPath;
+        _messages
+          ..clear()
+          ..add(
+            _ChatMessage(
+              role: 'system',
+              content:
+                  'webchat endpoint ready: ${_buildEndpointUri().toString()}',
+            ),
+          );
+      });
+    } catch (e) {
+      setState(() {
+        _configError = 'Failed to load webchat config: $e';
+        _messages
+          ..clear()
+          ..add(
+            _ChatMessage(
+              role: 'system',
+              content:
+                  'Failed to load [channels_config.webchat] from config.toml.',
+            ),
+          );
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoadingConfig = false;
+        });
+      }
+    }
+  }
+
+  _WebChatConfig _parseWebchatConfig(String content) {
+    final lines = content.split(RegExp(r'\r?\n'));
+    var inWebchatSection = false;
+    var port = 42617;
+    var listenPath = '/response';
+
+    for (final line in lines) {
+      final trimmed = line.trim();
+      if (trimmed.isEmpty || trimmed.startsWith('#')) {
+        continue;
+      }
+      if (trimmed == '[channels_config.webchat]') {
+        inWebchatSection = true;
+        continue;
+      }
+      if (trimmed.startsWith('[')) {
+        inWebchatSection = false;
+      }
+      if (!inWebchatSection) {
+        continue;
+      }
+
+      final separatorIndex = trimmed.indexOf('=');
+      if (separatorIndex <= 0) {
+        continue;
+      }
+      final key = trimmed.substring(0, separatorIndex).trim();
+      final rawValue = trimmed.substring(separatorIndex + 1).trim();
+      final value = rawValue.replaceAll(RegExp(r'^"|"$'), '');
+
+      if (key == 'port') {
+        port = int.tryParse(value) ?? port;
+      } else if (key == 'listen_path') {
+        listenPath = value.isEmpty ? listenPath : value;
+      }
+    }
+
+    final normalizedPath = listenPath.startsWith('/')
+        ? listenPath
+        : '/$listenPath';
+    return _WebChatConfig(port: port, listenPath: normalizedPath);
+  }
+
+  Uri _buildEndpointUri() {
+    return Uri.parse('http://127.0.0.1:$_webchatPort$_webchatPath');
+  }
+
+  Map<String, Object?> _buildRequestPayload(String text) {
+    return {
+      'session_id': _fixedSessionId,
+      'messages': [
+        {'role': 'user', 'content': text},
+      ],
+      'stream': _streamResponse,
+    };
+  }
+
+  Future<void> _submitMessage() async {
+    final text = _inputController.text.trim();
+    if (text.isEmpty || _isSending) {
+      return;
+    }
+
+    final assistantIndex = _messages.length + 1;
+    setState(() {
+      _messages.add(_ChatMessage(role: 'user', content: text));
+      _messages.add(
+        _ChatMessage(
+          role: 'assistant',
+          content: _streamResponse ? 'Waiting for stream...' : 'Waiting for response...',
+          meta:
+              'POST ${_buildEndpointUri()} • session=$_fixedSessionId • stream=$_streamResponse',
+        ),
+      );
+      _isSending = true;
+    });
+    _inputController.clear();
+
+    final service = context.read<ServiceManager>();
+    if (service.status != ServiceStatus.running) {
+      setState(() {
+        _messages.add(
+          const _ChatMessage(
+            role: 'system',
+            content: 'Service is not running. Start ZeroClaw first.',
+          ),
+        );
+        _isSending = false;
+      });
+      return;
+    }
+
+    try {
+      final payload = _buildRequestPayload(text);
+      final body = jsonEncode(payload);
+      if (_streamResponse) {
+        final request = http.Request('POST', _buildEndpointUri())
+          ..headers['Content-Type'] = 'application/json; charset=utf-8'
+          ..body = body;
+        final streamedResponse = await request.send().timeout(
+          const Duration(seconds: 30),
+        );
+        final buffer = StringBuffer();
+        var receivedChunk = false;
+        await for (final chunk in streamedResponse.stream.transform(utf8.decoder)) {
+          if (chunk.isEmpty) {
+            continue;
+          }
+          receivedChunk = true;
+          buffer.write(chunk);
+          if (!mounted) {
+            continue;
+          }
+          setState(() {
+            _messages[assistantIndex] = _messages[assistantIndex].copyWith(
+              content: buffer.toString().trim().isEmpty
+                  ? chunk
+                  : buffer.toString().trim(),
+              meta:
+                  'POST ${_buildEndpointUri()} • HTTP ${streamedResponse.statusCode} • stream=true',
+            );
+          });
+        }
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _messages[assistantIndex] = _messages[assistantIndex].copyWith(
+            content: receivedChunk
+                ? (buffer.toString().trim().isEmpty
+                      ? 'HTTP ${streamedResponse.statusCode} with empty response body.'
+                      : buffer.toString().trim())
+                : 'HTTP ${streamedResponse.statusCode} with empty response body.',
+            meta:
+                'POST ${_buildEndpointUri()} • HTTP ${streamedResponse.statusCode} • stream=true',
+          );
+        });
+      } else {
+        final response = await http
+            .post(
+              _buildEndpointUri(),
+              headers: const {'Content-Type': 'application/json; charset=utf-8'},
+              body: body,
+            )
+            .timeout(const Duration(seconds: 30));
+
+        final responseBody = response.body.trim();
+        setState(() {
+          _messages[assistantIndex] = _messages[assistantIndex].copyWith(
+            content: responseBody.isEmpty
+                ? 'HTTP ${response.statusCode} with empty response body.'
+                : responseBody,
+            meta:
+                'POST ${_buildEndpointUri()} • HTTP ${response.statusCode} • stream=false',
+          );
+        });
+      }
+    } catch (e) {
+      setState(() {
+        _messages[assistantIndex] = _messages[assistantIndex].copyWith(
+          role: 'system',
+          content: 'Request failed: $e',
+          meta: 'POST ${_buildEndpointUri()} • stream=$_streamResponse',
+        );
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isSending = false;
+        });
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final endpoint = _buildEndpointUri().toString();
+    final service = context.watch<ServiceManager>();
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'AI Chat',
-          style: GoogleFonts.inter(fontWeight: FontWeight.w700),
-        ),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-        actions: [
-          // 连接状态指示
-          Container(
-            margin: const EdgeInsets.only(right: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: (_isConnected ? Colors.green : Colors.red).withAlpha(30),
-              borderRadius: BorderRadius.circular(12),
+      backgroundColor: Colors.transparent,
+      body: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Chat',
+              style: GoogleFonts.inter(
+                fontSize: 28,
+                fontWeight: FontWeight.w900,
+                letterSpacing: -0.5,
+              ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 6,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: _isConnected ? Colors.green : Colors.red,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  _isConnected ? '已连接' : '未连接',
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: _isConnected ? Colors.green : Colors.red,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            icon: const Icon(Icons.delete_outline),
-            tooltip: '清空对话',
-            onPressed: _clearChat,
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          // 消息列表
-          Expanded(
-            child: ListView.builder(
-              controller: _scrollController,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              itemCount: _messages.length,
-              itemBuilder: (context, index) {
-                final message = _messages[index];
-                return _MessageBubble(message: message);
-              },
-            ),
-          ),
-          // 输入区域
-          Container(
-            decoration: BoxDecoration(
-              color: colorScheme.surface,
-              border: Border(
-                top: BorderSide(
-                  color: colorScheme.outlineVariant.withAlpha(50),
+            const SizedBox(height: 8),
+            Text(
+              'Endpoint comes from [channels_config.webchat] in config.toml.',
+              style: TextStyle(
+                fontSize: 14,
+                color: colorScheme.onSurface.withAlpha(
+                  ((0.68).clamp(0.0, 1.0) * 255).round(),
                 ),
               ),
             ),
-            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-            child: SafeArea(
+            const SizedBox(height: 20),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: colorScheme.surface.withAlpha(
+                  ((0.55).clamp(0.0, 1.0) * 255).round(),
+                ),
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(
+                  color: colorScheme.onSurface.withAlpha(
+                    ((0.08).clamp(0.0, 1.0) * 255).round(),
+                  ),
+                ),
+              ),
               child: Row(
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: _messageController,
-                      decoration: InputDecoration(
-                        hintText: '输入消息...',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
-                          borderSide: BorderSide.none,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'webchat',
+                          style: GoogleFonts.inter(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
-                        filled: true,
-                        fillColor: colorScheme.surfaceContainerHigh,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 10,
+                        const SizedBox(height: 6),
+                        SelectableText(
+                          endpoint,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: colorScheme.onSurface.withAlpha(
+                              ((0.72).clamp(0.0, 1.0) * 255).round(),
+                            ),
+                          ),
                         ),
-                      ),
-                      textInputAction: TextInputAction.send,
-                      onSubmitted: (_) => _sendMessage(),
-                      maxLines: null,
+                        if (_configError != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _configError!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colorScheme.error,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 6),
+                        Text(
+                          service.status == ServiceStatus.running
+                              ? 'Service running'
+                              : 'Service not running',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: service.status == ServiceStatus.running
+                                ? colorScheme.tertiary
+                                : colorScheme.error,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Switch(
+                              value: _streamResponse,
+                              onChanged: _isSending
+                                  ? null
+                                  : (value) {
+                                      setState(() {
+                                        _streamResponse = value;
+                                      });
+                                    },
+                            ),
+                            Text(
+                              _streamResponse ? 'Stream on' : 'Stream off',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: colorScheme.onSurface.withAlpha(
+                                  ((0.72).clamp(0.0, 1.0) * 255).round(),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Material(
-                    color: _isSending
-                        ? colorScheme.outline
-                        : colorScheme.secondary,
-                    borderRadius: BorderRadius.circular(24),
-                    child: InkWell(
-                      onTap: _isSending ? null : _sendMessage,
-                      borderRadius: BorderRadius.circular(24),
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        child: Icon(
-                          Icons.send_rounded,
-                          color: colorScheme.onSecondary,
-                          size: 20,
-                        ),
-                      ),
-                    ),
+                  const SizedBox(width: 12),
+                  OutlinedButton(
+                    onPressed: _isLoadingConfig ? null : _loadWebchatConfig,
+                    child: Text(_isLoadingConfig ? 'Loading...' : 'Reload'),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// --- 数据模型 ---
-
-enum _Role { user, assistant }
-
-class _ChatMessage {
-  final String content;
-  final _Role role;
-  final bool isThinking;
-
-  _ChatMessage(this.content, this.role, {this.isThinking = false});
-}
-
-// --- 消息气泡组件 ---
-
-class _MessageBubble extends StatelessWidget {
-  final _ChatMessage message;
-
-  const _MessageBubble({required this.message});
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isUser = message.role == _Role.user;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        mainAxisAlignment: isUser
-            ? MainAxisAlignment.end
-            : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (!isUser) ...[
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: colorScheme.secondary.withAlpha(30),
-              child: Icon(
-                Icons.smart_toy_outlined,
-                size: 18,
-                color: colorScheme.secondary,
-              ),
-            ),
-            const SizedBox(width: 8),
-          ],
-          Flexible(
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-              decoration: BoxDecoration(
-                color: isUser
-                    ? colorScheme.secondary.withAlpha(40)
-                    : colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.only(
-                  topLeft: const Radius.circular(16),
-                  topRight: const Radius.circular(16),
-                  bottomLeft: Radius.circular(isUser ? 16 : 4),
-                  bottomRight: Radius.circular(isUser ? 4 : 16),
+            const SizedBox(height: 20),
+            Expanded(
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(
+                  color: colorScheme.surface.withAlpha(
+                    ((0.5).clamp(0.0, 1.0) * 255).round(),
+                  ),
+                  borderRadius: BorderRadius.circular(24),
+                  border: Border.all(
+                    color: colorScheme.onSurface.withAlpha(
+                      ((0.08).clamp(0.0, 1.0) * 255).round(),
+                    ),
+                  ),
+                ),
+                child: ListView.separated(
+                  itemCount: _messages.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 14),
+                  itemBuilder: (context, index) {
+                    final message = _messages[index];
+                    final isUser = message.role == 'user';
+                    return Align(
+                      alignment: isUser
+                          ? Alignment.centerRight
+                          : Alignment.centerLeft,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: isUser
+                                ? colorScheme.secondary.withAlpha(
+                                    ((0.12).clamp(0.0, 1.0) * 255).round(),
+                                  )
+                                : colorScheme.onSurface.withAlpha(
+                                    ((0.05).clamp(0.0, 1.0) * 255).round(),
+                                  ),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                message.role.toUpperCase(),
+                                style: GoogleFonts.inter(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 1.2,
+                                  color: isUser
+                                      ? colorScheme.secondary
+                                      : colorScheme.tertiary,
+                                ),
+                              ),
+                              if (message.meta != null) ...[
+                                const SizedBox(height: 6),
+                                Text(
+                                  message.meta!,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: colorScheme.onSurface.withAlpha(
+                                      ((0.56).clamp(0.0, 1.0) * 255).round(),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              const SizedBox(height: 8),
+                              Text(
+                                message.content,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
-              child: message.isThinking
-                  ? Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: colorScheme.secondary,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          message.content,
-                          style: TextStyle(
-                            color: colorScheme.onSurface.withAlpha(150),
-                            fontStyle: FontStyle.italic,
-                          ),
-                        ),
-                      ],
-                    )
-                  : SelectableText(
-                      message.content,
-                      style: TextStyle(
-                        color: colorScheme.onSurface,
-                        height: 1.4,
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _inputController,
+                    onSubmitted: (_) => _submitMessage(),
+                    decoration: InputDecoration(
+                      hintText: 'POST message to $_webchatPath',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(18),
                       ),
                     ),
-            ),
-          ),
-          if (isUser) ...[
-            const SizedBox(width: 8),
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: colorScheme.primary.withAlpha(30),
-              child: Icon(
-                Icons.person_outline,
-                size: 18,
-                color: colorScheme.primary,
-              ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                FilledButton(
+                  onPressed: _isSending ? null : _submitMessage,
+                  child: Text(_isSending ? 'Sending...' : 'Send'),
+                ),
+              ],
             ),
           ],
-        ],
+        ),
       ),
     );
   }
+}
+
+class _ChatMessage {
+  const _ChatMessage({required this.role, required this.content, this.meta});
+
+  final String role;
+  final String content;
+  final String? meta;
+
+  _ChatMessage copyWith({
+    String? role,
+    String? content,
+    String? meta,
+  }) {
+    return _ChatMessage(
+      role: role ?? this.role,
+      content: content ?? this.content,
+      meta: meta ?? this.meta,
+    );
+  }
+}
+
+class _WebChatConfig {
+  const _WebChatConfig({required this.port, required this.listenPath});
+
+  final int port;
+  final String listenPath;
 }

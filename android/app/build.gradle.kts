@@ -122,14 +122,12 @@ android {
         buildConfig = true
     }
 
-    // jniLibs 打包配置：libzeroclaw*.so 是 Go 静态链接的可执行文件
-    packaging {
-        jniLibs {
-            // 不要 strip libzeroclaw*.so（它们不是标准动态库）
-            keepDebugSymbols += "**/libzeroclaw.so"
-            keepDebugSymbols += "**/libzeroclaw-web.so"
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(layout.buildDirectory.dir("generated/zeroclaw-assets"))
         }
     }
+
 }
 
 flutter {
@@ -139,9 +137,33 @@ flutter {
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("androidx.core:core-ktx:1.18.0")
-    implementation("com.umeng.umsdk:common:9.9.1")
-    implementation("com.umeng.umsdk:asms:1.8.7.2")
     implementation("javax.xml.stream:stax-api:1.0-2")
+}
+
+tasks.register<Copy>("generateBundledRuntimeAssets") {
+    val sourceDir = layout.projectDirectory.dir("src/main/jniLibs")
+    val outputDir = layout.buildDirectory.dir("generated/zeroclaw-assets")
+
+    into(outputDir)
+    includeEmptyDirs = true
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+
+    from(sourceDir) {
+        into("runtime")
+    }
+
+    from(sourceDir) {
+        include("**/.zeroclaw/**")
+        eachFile {
+            val segments = relativePath.segments.toMutableList()
+            val hiddenIndex = segments.indexOf(".zeroclaw")
+            if (hiddenIndex >= 0) {
+                segments[hiddenIndex] = "zeroclaw_seed"
+                relativePath = RelativePath(true, *segments.toTypedArray())
+            }
+        }
+        into("runtime-seed")
+    }
 }
 
 // Generate Firebase resources from dart-define
@@ -206,6 +228,9 @@ afterEvaluate {
     tasks.findByName("processReleaseResources")?.dependsOn("generateFirebaseResources")
     // Also hook into pre-build tasks as fallback
     tasks.findByName("preBuild")?.dependsOn("generateFirebaseResources")
+    tasks.findByName("preBuild")?.dependsOn("generateBundledRuntimeAssets")
+    tasks.findByName("mergeDebugAssets")?.dependsOn("generateBundledRuntimeAssets")
+    tasks.findByName("mergeReleaseAssets")?.dependsOn("generateBundledRuntimeAssets")
 }
 
 // Clean up sensitive resources after build

@@ -251,9 +251,7 @@ class _LogPageState extends State<LogPage> {
         ),
         actions: [
           TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: colorScheme.onSurface,
-            ),
+            style: TextButton.styleFrom(foregroundColor: colorScheme.onSurface),
             onPressed: _exportLogs,
             icon: Icon(Icons.download, size: 18, color: colorScheme.onSurface),
             label: Text(
@@ -530,31 +528,10 @@ class _LogPageState extends State<LogPage> {
       final stopDetails =
           (_runtimeDiagnostics['lastStopDiagnostics'] as String?) ?? '';
       return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'No ZeroClaw logs found at $runtimeLogPath',
-              style: TextStyle(color: colorScheme.onSurfaceVariant),
-              textAlign: TextAlign.center,
-            ),
-            if (lastReadError.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                lastReadError,
-                style: TextStyle(color: colorScheme.error),
-                textAlign: TextAlign.center,
-              ),
-            ],
-            if (stopDetails.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Last stop diagnostics are shown above.',
-                style: TextStyle(color: colorScheme.onSurfaceVariant),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
+        child: Text(
+          'No ZeroClaw runtime logs found yet.',
+          style: TextStyle(color: colorScheme.onSurfaceVariant),
+          textAlign: TextAlign.center,
         ),
       );
     }

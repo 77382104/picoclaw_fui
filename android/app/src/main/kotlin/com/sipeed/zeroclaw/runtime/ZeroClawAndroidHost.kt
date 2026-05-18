@@ -29,6 +29,18 @@ class ZeroClawAndroidHost(
         )
     }
 
+    fun getRuntimeSetupStatus(): Map<String, Any?> {
+        return ZeroClawService.getRuntimeSetupStatus(context) + mapOf(
+            "profileId" to profile.id,
+        )
+    }
+
+    fun initializeRuntime(): Map<String, Any?> {
+        return ZeroClawService.initializeRuntime(context) + mapOf(
+            "profileId" to profile.id,
+        )
+    }
+
     fun checkHealth(): com.sipeed.zeroclaw.util.HealthChecker.HealthStatus {
         return com.sipeed.zeroclaw.util.HealthChecker(
             "http://127.0.0.1:${ZeroClawService.getDashboardPort(context)}/health"

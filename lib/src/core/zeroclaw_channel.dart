@@ -21,17 +21,13 @@ class ZeroClawDashboardInfo {
   factory ZeroClawDashboardInfo.fromMap(Map<String, dynamic> map) {
     return ZeroClawDashboardInfo(
       url: map['url'] as String? ?? '',
-      supportsEmbeddedWebView:
-          map['supportsEmbeddedWebView'] as bool? ?? true,
+      supportsEmbeddedWebView: map['supportsEmbeddedWebView'] as bool? ?? true,
       requiresAuth: map['requiresAuth'] as bool? ?? false,
       authMode: map['authMode'] as String? ?? 'none',
       token: map['token'] as String?,
       headers: Map<String, String>.from(
         (map['headers'] as Map?)?.map(
-              (key, value) => MapEntry(
-                key.toString(),
-                value?.toString() ?? '',
-              ),
+              (key, value) => MapEntry(key.toString(), value?.toString() ?? ''),
             ) ??
             const {},
       ),
@@ -45,7 +41,7 @@ class ZeroClawChannel {
   static const _channel = MethodChannel('com.sipeed.zeroclaw/zeroclaw');
 
   /// 启动 ZeroClaw 前台服务
-  static Future<bool> startService({int port = 42617, String args = ''}) async {
+  static Future<bool> startService({int port = 42618, String args = ''}) async {
     final result = await _channel.invokeMethod<bool>('startService', {
       'port': port,
       'args': args,
@@ -64,6 +60,16 @@ class ZeroClawChannel {
     final result = await _channel.invokeMethod<Map>('getServiceStatus');
     if (result == null) return {'isRunning': false, 'pid': -1, 'lastLog': ''};
     return Map<String, dynamic>.from(result);
+  }
+
+  static Future<Map<String, dynamic>> getRuntimeSetupStatus() async {
+    final result = await _channel.invokeMethod<Map>('getRuntimeSetupStatus');
+    return Map<String, dynamic>.from(result ?? const {});
+  }
+
+  static Future<Map<String, dynamic>> initializeRuntime() async {
+    final result = await _channel.invokeMethod<Map>('initializeRuntime');
+    return Map<String, dynamic>.from(result ?? const {});
   }
 
   /// 检查 /health 端点
@@ -103,7 +109,9 @@ class ZeroClawChannel {
 
   /// 读取 ZeroClaw runtime 日志文件内容
   static Future<String> getRuntimeLogFileContent() async {
-    final result = await _channel.invokeMethod<String>('getRuntimeLogFileContent');
+    final result = await _channel.invokeMethod<String>(
+      'getRuntimeLogFileContent',
+    );
     return result ?? '';
   }
 
@@ -149,6 +157,11 @@ class ZeroClawChannel {
     return result ?? '';
   }
 
+  static Future<int> getWebPort() async {
+    final result = await _channel.invokeMethod<int>('getWebPort');
+    return result ?? 42618;
+  }
+
   static Future<ZeroClawDashboardInfo> getDashboardInfo() async {
     final result = await _channel.invokeMethod<Map>('getDashboardInfo');
     return ZeroClawDashboardInfo.fromMap(
@@ -163,50 +176,6 @@ class ZeroClawChannel {
     return result.map(
       (key, value) => MapEntry(key.toString(), value?.toString() ?? ''),
     );
-  }
-
-  static Future<bool> setUmengAnalyticsConsent(bool enabled) async {
-    final result = await _channel.invokeMethod<bool>(
-      'setUmengAnalyticsConsent',
-      {'enabled': enabled},
-    );
-    return result ?? false;
-  }
-
-  static Future<Map<String, dynamic>> uploadUmengDeviceReport(
-    Map<String, Object?> payload,
-  ) async {
-    debugPrint('[ZeroClawChannel] === uploadUmengDeviceReport START ===');
-    debugPrint(
-      '[ZeroClawChannel] Calling native method with payload keys: ${payload.keys.toList()}',
-    );
-
-    try {
-      final result = await _channel
-          .invokeMethod<Map>('uploadUmengDeviceReport', payload)
-          .timeout(const Duration(seconds: 8));
-
-      debugPrint('[ZeroClawChannel] Native method returned');
-
-      if (result == null) {
-        debugPrint('[ZeroClawChannel] ERROR: Native returned null');
-        return const {
-          'success': false,
-          'message': 'No response from native Umeng bridge.',
-        };
-      }
-
-      final mappedResult = Map<String, dynamic>.from(result);
-      debugPrint(
-        '[ZeroClawChannel] Result: success=${mappedResult['success']}, message=${mappedResult['message']}',
-      );
-      debugPrint('[ZeroClawChannel] === uploadUmengDeviceReport END ===');
-      return mappedResult;
-    } catch (e) {
-      debugPrint('[ZeroClawChannel] ERROR: Exception caught: $e');
-      debugPrint('[ZeroClawChannel] === uploadUmengDeviceReport FAILED ===');
-      return {'success': false, 'message': 'Exception: $e'};
-    }
   }
 
   /// 检查存储权限是否已授予（Android 11+）

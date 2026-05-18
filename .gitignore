@@ -50,6 +50,7 @@ app.*.map.json
 # FVM Version Cache
 .fvm/
 app/bin/
+android/app/src/main/jniLibs/
 
 # User-specific configuration files
 .security.yml
