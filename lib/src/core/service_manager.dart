@@ -1,15 +1,15 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../generated/l10n/app_localizations.dart';
 import 'app_theme.dart';
 import 'device_feedback_models.dart';
-import 'firebase_device_reporter.dart';
+import 'startup_trace.dart';
 import 'zeroclaw_channel.dart';
-import 'umeng_device_reporter.dart';
 import '../native/core_service_adapter_factory.dart';
 import '../native/core_service_adapter.dart';
 
@@ -60,43 +60,15 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
       'telemetry_consecutive_upload_failures';
   static const String _prefsTelemetryReachabilityLost =
       'telemetry_reachability_lost';
-  static const String _rawAnalyticsProvider = String.fromEnvironment(
-    'ZEROCLAW_ANALYTICS_PROVIDER',
-    defaultValue: 'firebase',
-  );
-  static final DeviceFeedbackProvider _deviceFeedbackProvider =
-      DeviceFeedbackProvider.fromEnvironmentValue(_rawAnalyticsProvider);
-  static const String _firebaseProjectId = String.fromEnvironment(
-    'ZEROCLAW_FIREBASE_PROJECT_ID',
-    defaultValue: 'zeroclaw-analytics',
-  );
-  static const String _firebaseApiKey = String.fromEnvironment(
-    'ZEROCLAW_FIREBASE_API_KEY',
-  );
-  static const String _firebaseAppId = String.fromEnvironment(
-    'ZEROCLAW_FIREBASE_APP_ID',
-  );
-  static const String _firebaseMessagingSenderId = String.fromEnvironment(
-    'ZEROCLAW_FIREBASE_MESSAGING_SENDER_ID',
-  );
-  static const String _firebaseStorageBucket = String.fromEnvironment(
-    'ZEROCLAW_FIREBASE_STORAGE_BUCKET',
-    defaultValue: '',
-  );
-  static const String _umengAppKey = String.fromEnvironment(
-    'ZEROCLAW_UMENG_APP_KEY',
-  );
-  static const String _umengChannel = String.fromEnvironment(
-    'ZEROCLAW_UMENG_CHANNEL',
-    defaultValue: 'official',
-  );
   static const String _distributionChannel = String.fromEnvironment(
     'ZEROCLAW_DISTRIBUTION_CHANNEL',
-    defaultValue: _umengChannel,
+    defaultValue: 'official',
   );
   static final bool _isTestEnvironment =
       Platform.environment.containsKey('FLUTTER_TEST') ||
       Platform.executable.contains('flutter_tester');
+  static const DeviceFeedbackProvider _deviceFeedbackProvider =
+      DeviceFeedbackProvider.none;
 
   static final ServiceManager _instance = ServiceManager._internal();
   factory ServiceManager() => _instance;
@@ -118,8 +90,6 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   final CoreServiceAdapter _adapter = CoreServiceAdapterFactory.create();
-  final FirebaseDeviceReporter _firebaseReporter = FirebaseDeviceReporter();
-  final UmengDeviceReporter _umengReporter = UmengDeviceReporter();
   String? _lastErrorCode;
   String? _lastDeviceFeedbackSyncMessage;
   Future<DeviceFeedbackUploadResult>? _deviceFeedbackUploadTask;
@@ -147,7 +117,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
   List<String> get logs => List.unmodifiable(_logs);
 
   String _host = '127.0.0.1';
-  int _port = 42617;
+  int _port = 42618;
   String _binaryPath = '';
   String _arguments = '';
   bool _publicMode = false;
@@ -157,11 +127,21 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
   String _healthStatus = '';
   String _healthUptime = '';
   bool _autoStart = false;
+  bool _isRuntimeInitialized = false;
+  bool _isRuntimeInitializing = false;
+  String _runtimeBinaryDir = '';
+  String _runtimeBinaryPath = '';
+  String? _runtimeInitializationError;
 
   int get nativePid => _nativePid;
   String get healthStatus => _healthStatus;
   String get healthUptime => _healthUptime;
   bool get autoStart => _autoStart;
+  bool get isRuntimeInitialized => _isRuntimeInitialized;
+  bool get isRuntimeInitializing => _isRuntimeInitializing;
+  String get runtimeBinaryDir => _runtimeBinaryDir;
+  String get runtimeBinaryPath => _runtimeBinaryPath;
+  String? get runtimeInitializationError => _runtimeInitializationError;
 
   Timer? _nativePollingTimer;
 
@@ -170,11 +150,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
   Locale _currentLocale = const Locale('en');
   Locale get currentLocale => _currentLocale;
   DeviceFeedbackProvider get deviceFeedbackProvider => _deviceFeedbackProvider;
-  bool get isDeviceFeedbackEnabled => switch (_deviceFeedbackProvider) {
-    DeviceFeedbackProvider.none => false,
-    DeviceFeedbackProvider.firebase => Platform.isAndroid || Platform.isIOS,
-    DeviceFeedbackProvider.umeng => Platform.isAndroid,
-  };
+  bool get isDeviceFeedbackEnabled => false;
 
   String get webUrl => 'http://$_host:$_port';
   String get host => _host;
@@ -231,10 +207,13 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> init() async {
+    StartupTrace.mark('ServiceManager.init entered');
     WidgetsBinding.instance.addObserver(this);
+    StartupTrace.mark('ServiceManager.init observer attached');
     final prefs = await SharedPreferences.getInstance();
+    StartupTrace.mark('SharedPreferences.getInstance complete');
     _host = prefs.getString('host') ?? '127.0.0.1';
-    _port = prefs.getInt('port') ?? 42617;
+    _port = prefs.getInt('port') ?? 42618;
     _binaryPath = prefs.getString('binaryPath') ?? '';
     _arguments = prefs.getString('arguments') ?? '';
     _publicMode = prefs.getBool('publicMode') ?? false;
@@ -260,34 +239,54 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
     }
 
     if (Platform.isAndroid) {
-      _port = 42617;
-      _host = '127.0.0.1';
       try {
+        _port = await ZeroClawChannel.getWebPort();
+      } catch (e) {
+        _port = 42618;
+        _addLog('Failed to read Android web port: $e');
+      }
+      _host = '0.0.0.0';
+      _publicMode = true;
+      try {
+        StartupTrace.mark('Android startup: getAutoStart start');
         _autoStart = await ZeroClawChannel.getAutoStart();
+        StartupTrace.mark('Android startup: getAutoStart end');
+        StartupTrace.mark('Android startup: getWorkspacePath start');
         _workspacePath = await _adapter.getWorkspacePath();
+        StartupTrace.mark('Android startup: getWorkspacePath end');
+        StartupTrace.mark('Android startup: refreshRuntimeSetupStatus start');
+        await refreshRuntimeSetupStatus(notify: false);
+        StartupTrace.mark('Android startup: refreshRuntimeSetupStatus end');
+        StartupTrace.mark('Android startup: syncNativeServiceStatus start');
         await _syncNativeServiceStatus();
-      } catch (_) {}
+        StartupTrace.mark('Android startup: syncNativeServiceStatus end');
+      } catch (e, stackTrace) {
+        _runtimeInitializationError = e.toString();
+        _addLog('Android startup initialization failed: $e');
+        debugPrintStack(
+          stackTrace: stackTrace,
+          label: 'ServiceManager.init Android startup failed',
+        );
+      }
       _startNativePolling();
+      StartupTrace.mark('Android startup: native polling started');
     }
 
     try {
       _adapter.setLogHandler(_addLog);
-    } catch (_) {}
-
-    if (_deviceFeedbackProvider == DeviceFeedbackProvider.umeng) {
-      try {
-        await _umengReporter.ensureDefaultConsentApplied();
-      } catch (_) {}
+    } catch (e) {
+      _addLog('Failed to attach adapter log handler: $e');
     }
 
+    StartupTrace.mark('App version read start');
     _cachedAppVersion = await _readAppVersion();
-    await recordTelemetryLaunch();
-    await recordTelemetryForeground();
-
-    // 自动上报设备反馈（如果用户已同意且满足条件）
-    unawaited(_autoUploadDeviceFeedbackIfNeeded());
+    StartupTrace.mark(
+      'App version read end',
+      details: 'version=$_cachedAppVersion',
+    );
 
     notifyListeners();
+    StartupTrace.mark('ServiceManager.init complete');
   }
 
   Future<bool> setWorkspacePath(String value) async {
@@ -309,18 +308,112 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  Future<void> refreshRuntimeSetupStatus({bool notify = true}) async {
+    if (!Platform.isAndroid) {
+      return;
+    }
+    try {
+      final setup = await ZeroClawChannel.getRuntimeSetupStatus();
+      _isRuntimeInitialized = setup['isInitialized'] as bool? ?? false;
+      _runtimeBinaryDir = setup['binaryDir'] as String? ?? '';
+      _runtimeBinaryPath = setup['binaryPath'] as String? ?? '';
+      _runtimeInitializationError = null;
+      if (notify) {
+        notifyListeners();
+      }
+    } on PlatformException catch (e) {
+      final details = e.details;
+      final message = details is Map && details['error'] != null
+          ? details['error'].toString()
+          : e.message;
+      _runtimeInitializationError =
+          '[${
+              e.code
+            }] ${message ?? e.toString()}';
+      _addLog('Failed to refresh runtime setup status: $_runtimeInitializationError');
+      if (notify) {
+        notifyListeners();
+      }
+    } catch (e) {
+      _runtimeInitializationError = e.toString();
+      _addLog('Failed to refresh runtime setup status: $e');
+      if (notify) {
+        notifyListeners();
+      }
+    }
+  }
+
+  Future<bool> initializeRuntime() async {
+    if (!Platform.isAndroid) {
+      return true;
+    }
+    if (_isRuntimeInitializing) {
+      return false;
+    }
+
+    _isRuntimeInitializing = true;
+    _runtimeInitializationError = null;
+    notifyListeners();
+
+    try {
+      final setup = await ZeroClawChannel.initializeRuntime();
+      _isRuntimeInitialized = setup['isInitialized'] as bool? ?? false;
+      _runtimeBinaryDir = setup['binaryDir'] as String? ?? '';
+      _runtimeBinaryPath = setup['binaryPath'] as String? ?? '';
+      _workspacePath = await _adapter.getWorkspacePath();
+      final nativeError = setup['error'] as String?;
+      if (nativeError != null && nativeError.isNotEmpty) {
+        _runtimeInitializationError = nativeError;
+      }
+      _addLog(
+        _isRuntimeInitialized
+            ? 'ZeroClaw runtime initialized at ${_runtimeBinaryPath.isEmpty ? _runtimeBinaryDir : _runtimeBinaryPath}'
+            : 'ZeroClaw runtime initialization did not complete.',
+      );
+      return _isRuntimeInitialized;
+    } on PlatformException catch (e) {
+      final details = e.details;
+      String? detailedMessage;
+      if (details is Map) {
+        final mapped = Map<String, dynamic>.from(details);
+        final nativeError = mapped['error']?.toString();
+        final setupFlags = <String>[
+          if (mapped['isHomeReady'] != null) 'home=${mapped['isHomeReady']}',
+          if (mapped['isBinaryInstalled'] != null)
+            'binary=${mapped['isBinaryInstalled']}',
+          if (mapped['isConfigReady'] != null) 'config=${mapped['isConfigReady']}',
+          if (mapped['isWebDistReady'] != null)
+            'webDist=${mapped['isWebDistReady']}',
+        ].join(', ');
+        detailedMessage = [
+          if (nativeError != null && nativeError.isNotEmpty) nativeError,
+          if (setupFlags.isNotEmpty) 'setup{$setupFlags}',
+        ].join(' | ');
+      }
+      _runtimeInitializationError =
+          '[${e.code}] ${detailedMessage?.isNotEmpty == true ? detailedMessage : (e.message ?? e.toString())}';
+      _addLog('Failed to initialize ZeroClaw runtime: $_runtimeInitializationError');
+      return false;
+    } catch (e) {
+      _runtimeInitializationError = e.toString();
+      _addLog('Failed to initialize ZeroClaw runtime: $e');
+      return false;
+    } finally {
+      _isRuntimeInitializing = false;
+      notifyListeners();
+    }
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Reporting/analytics has been removed. Keep lifecycle observer only for
+    // future non-reporting platform hooks.
     switch (state) {
       case AppLifecycleState.resumed:
-        unawaited(recordTelemetryForeground());
-        unawaited(_autoUploadDeviceFeedbackIfNeeded());
-        break;
       case AppLifecycleState.inactive:
       case AppLifecycleState.hidden:
       case AppLifecycleState.paused:
       case AppLifecycleState.detached:
-        unawaited(recordTelemetryBackground());
         break;
     }
   }
@@ -759,6 +852,19 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
       final isRunning = status['isRunning'] as bool? ?? false;
       final lastLog = status['lastLog'] as String? ?? '';
       _nativePid = status['pid'] as int? ?? -1;
+      final nextInitialized =
+          status['isInitialized'] as bool? ?? _isRuntimeInitialized;
+      final nextBinaryDir = status['binaryDir'] as String? ?? _runtimeBinaryDir;
+      final nextBinaryPath =
+          status['binaryPath'] as String? ?? _runtimeBinaryPath;
+      final setupChanged =
+          nextInitialized != _isRuntimeInitialized ||
+          nextBinaryDir != _runtimeBinaryDir ||
+          nextBinaryPath != _runtimeBinaryPath;
+
+      _isRuntimeInitialized = nextInitialized;
+      _runtimeBinaryDir = nextBinaryDir;
+      _runtimeBinaryPath = nextBinaryPath;
 
       final oldStatus = _status;
       _status = isRunning ? ServiceStatus.running : ServiceStatus.stopped;
@@ -784,7 +890,7 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
         _healthUptime = '';
       }
 
-      if (oldStatus != _status) {
+      if (oldStatus != _status || setupChanged) {
         notifyListeners();
       }
     } catch (e) {
@@ -823,25 +929,11 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<Map<String, String>> getDeviceFeedbackDeviceInfo() async {
-    switch (_deviceFeedbackProvider) {
-      case DeviceFeedbackProvider.firebase:
-        return _firebaseReporter.collectSafeDeviceInfo();
-      case DeviceFeedbackProvider.umeng:
-        return _umengReporter.collectSafeDeviceInfo();
-      case DeviceFeedbackProvider.none:
-        return const {};
-    }
+    return const {};
   }
 
   Future<bool> isDeviceFeedbackAllowed() async {
-    switch (_deviceFeedbackProvider) {
-      case DeviceFeedbackProvider.firebase:
-        return _firebaseReporter.isUploadAllowed();
-      case DeviceFeedbackProvider.umeng:
-        return _umengReporter.isUploadAllowed();
-      case DeviceFeedbackProvider.none:
-        return false;
-    }
+    return false;
   }
 
   Future<bool> shouldAskForDeviceFeedbackUpload() async {
@@ -849,199 +941,52 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<bool> shouldAutoUploadDeviceFeedbackReport() async {
-    if (!await isDeviceFeedbackAllowed()) {
-      return false;
-    }
-
-    final snapshot = await getDeviceTelemetrySnapshot();
-    final signatureChanged =
-        snapshot.lastUploadedSignature == null ||
-        snapshot.lastUploadedSignature != snapshot.buildUploadSignature();
-
-    final providerRequestedUpload = switch (_deviceFeedbackProvider) {
-      DeviceFeedbackProvider.firebase => _firebaseReporter.shouldUpload(),
-      DeviceFeedbackProvider.umeng => _umengReporter.shouldUpload(),
-      DeviceFeedbackProvider.none => Future<bool>.value(false),
-    };
-
-    return signatureChanged ||
-        snapshot.isStale ||
-        await providerRequestedUpload;
+    return false;
   }
 
   Future<void> setDeviceFeedbackUploadAllowed(bool allowed) async {
-    if (!allowed) {
-      _resetDeviceFeedbackRetryState();
-    }
-    switch (_deviceFeedbackProvider) {
-      case DeviceFeedbackProvider.firebase:
-        await _firebaseReporter.setUploadAllowed(allowed);
-        return;
-      case DeviceFeedbackProvider.umeng:
-        await _umengReporter.setUploadAllowed(allowed);
-        return;
-      case DeviceFeedbackProvider.none:
-        return;
-    }
+    _resetDeviceFeedbackRetryState(notify: false);
+    _lastDeviceFeedbackSyncMessage =
+        'Device feedback reporting has been removed from this build.';
+    notifyListeners();
   }
 
   Future<DeviceFeedbackUploadResult> uploadDeviceFeedbackReport() async {
-    final ongoingTask = _deviceFeedbackUploadTask;
-    if (ongoingTask != null) {
-      return ongoingTask;
-    }
-
-    _lastDeviceFeedbackSyncMessage = 'Syncing device feedback in background...';
+    const result = DeviceFeedbackUploadResult(
+      success: false,
+      message: 'Device feedback reporting has been removed from this build.',
+    );
+    _resetDeviceFeedbackRetryState(notify: false);
+    _deviceFeedbackUploadTask = null;
+    _lastDeviceFeedbackSyncMessage = result.message;
     notifyListeners();
-
-    final task = _uploadDeviceFeedbackReportInternal();
-    _deviceFeedbackUploadTask = task;
-
-    try {
-      return await task;
-    } finally {
-      if (identical(_deviceFeedbackUploadTask, task)) {
-        _deviceFeedbackUploadTask = null;
-        notifyListeners();
-      }
-    }
+    return result;
   }
 
   void triggerDeviceFeedbackUploadInBackground() {
-    if (!isDeviceFeedbackEnabled || isDeviceFeedbackUploadInProgress) {
-      return;
-    }
     _deviceFeedbackRetryTimer?.cancel();
     _deviceFeedbackRetryTimer = null;
-    unawaited(uploadDeviceFeedbackReport());
   }
 
   Future<DeviceFeedbackUploadResult>
   _uploadDeviceFeedbackReportInternal() async {
-    final attemptAt = DateTime.now().toUtc();
-    await recordTelemetryUploadAttempt(now: attemptAt);
-    final telemetrySnapshot = await getDeviceTelemetrySnapshot(now: attemptAt);
-    late final DeviceFeedbackUploadResult result;
-    switch (_deviceFeedbackProvider) {
-      case DeviceFeedbackProvider.firebase:
-        if (_firebaseApiKey.trim().isEmpty) {
-          result = const DeviceFeedbackUploadResult(
-            success: false,
-            message: 'Missing ZEROCLAW_FIREBASE_API_KEY build configuration.',
-          );
-          break;
-        }
-        if (_firebaseAppId.trim().isEmpty) {
-          result = const DeviceFeedbackUploadResult(
-            success: false,
-            message: 'Missing ZEROCLAW_FIREBASE_APP_ID build configuration.',
-          );
-          break;
-        }
-        if (_firebaseMessagingSenderId.trim().isEmpty) {
-          result = const DeviceFeedbackUploadResult(
-            success: false,
-            message:
-                'Missing ZEROCLAW_FIREBASE_MESSAGING_SENDER_ID build configuration.',
-          );
-          break;
-        }
-        result = await _firebaseReporter.uploadDeviceReport(
-          appId: _firebaseAppId,
-          projectId: _firebaseProjectId,
-          apiKey: _firebaseApiKey,
-          messagingSenderId: _firebaseMessagingSenderId,
-          storageBucket: _firebaseStorageBucket.isEmpty
-              ? null
-              : _firebaseStorageBucket,
-          telemetrySnapshot: telemetrySnapshot,
-        );
-        break;
-      case DeviceFeedbackProvider.umeng:
-        if (_umengAppKey.trim().isEmpty) {
-          result = const DeviceFeedbackUploadResult(
-            success: false,
-            message: 'Missing ZEROCLAW_UMENG_APP_KEY build configuration.',
-          );
-          break;
-        }
-        result = await _umengReporter.uploadDeviceReport(
-          appKey: _umengAppKey,
-          channel: _umengChannel,
-          telemetrySnapshot: telemetrySnapshot,
-        );
-        break;
-      case DeviceFeedbackProvider.none:
-        result = const DeviceFeedbackUploadResult(
-          success: false,
-          message: 'Device feedback provider is disabled.',
-        );
-        break;
-    }
-    _lastDeviceFeedbackSyncMessage = result.message;
-    if (result.success) {
-      await recordTelemetryUploadSuccess(telemetrySnapshot, now: attemptAt);
-      _resetDeviceFeedbackRetryState(notify: false);
-    } else {
-      await recordTelemetryUploadFailure(result.message, now: attemptAt);
-      await _scheduleDeviceFeedbackRetryIfNeeded(result);
-    }
-    _addLog(
-      result.success
-          ? 'Device feedback sync succeeded.'
-          : 'Device feedback sync failed: ${result.message}',
+    const result = DeviceFeedbackUploadResult(
+      success: false,
+      message: 'Device feedback reporting has been removed from this build.',
     );
-    if (!result.success) {
-      debugPrint('Device feedback sync failed: ${result.message}');
-    }
+    _lastDeviceFeedbackSyncMessage = result.message;
+    _resetDeviceFeedbackRetryState(notify: false);
     return result;
   }
 
   Future<void> _scheduleDeviceFeedbackRetryIfNeeded(
     DeviceFeedbackUploadResult result,
   ) async {
-    if (!_shouldRetryDeviceFeedback(result.message)) {
-      _resetDeviceFeedbackRetryState(notify: false);
-      return;
-    }
-    if (!await isDeviceFeedbackAllowed()) {
-      _resetDeviceFeedbackRetryState(notify: false);
-      return;
-    }
-    if (_deviceFeedbackRetryAttempt >= _deviceFeedbackRetryDelays.length) {
-      _lastDeviceFeedbackSyncMessage =
-          '${result.message} Auto retry stopped for now.';
-      return;
-    }
-
-    final delay = _deviceFeedbackRetryDelays[_deviceFeedbackRetryAttempt];
-    _deviceFeedbackRetryAttempt += 1;
-    _deviceFeedbackRetryTimer?.cancel();
-    _lastDeviceFeedbackSyncMessage =
-        '${result.message} Retrying silently in ${delay.inSeconds}s.';
-    _deviceFeedbackRetryTimer = Timer(delay, () {
-      _deviceFeedbackRetryTimer = null;
-      if (!isDeviceFeedbackEnabled || isDeviceFeedbackUploadInProgress) {
-        return;
-      }
-      unawaited(uploadDeviceFeedbackReport());
-    });
+    _resetDeviceFeedbackRetryState(notify: false);
   }
 
   bool _shouldRetryDeviceFeedback(String message) {
-    final normalized = message.toLowerCase();
-    if (normalized.contains('missing zeroclaw_') ||
-        normalized.contains('provider is disabled') ||
-        normalized.contains('projectid is empty') ||
-        normalized.contains('apikey is empty') ||
-        normalized.contains('appid is empty') ||
-        normalized.contains('messagingsenderid is empty') ||
-        normalized.contains('appkey is empty') ||
-        normalized.contains('not supported on this platform') ||
-        normalized.contains('only supported on android')) {
-      return false;
-    }
-    return true;
+    return false;
   }
 
   void _resetDeviceFeedbackRetryState({bool notify = true}) {
@@ -1084,17 +1029,19 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
     String? arguments,
     bool? publicMode,
   }) async {
-    _host = host;
+    final normalizedHost = Platform.isAndroid ? '0.0.0.0' : host;
+    final normalizedPublicMode = Platform.isAndroid ? true : (publicMode ?? _publicMode);
+    _host = normalizedHost;
     _port = port;
     if (!(Platform.isWindows || Platform.isAndroid)) {
       if (binaryPath != null) _binaryPath = binaryPath;
     }
     if (arguments != null) _arguments = arguments;
-    if (publicMode != null) _publicMode = publicMode;
+    _publicMode = normalizedPublicMode;
     _syncAdapterConfiguration();
 
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('host', host);
+    await prefs.setString('host', normalizedHost);
     await prefs.setInt('port', port);
     if (!(Platform.isWindows || Platform.isAndroid)) {
       if (binaryPath != null) await prefs.setString('binaryPath', binaryPath);
@@ -1147,24 +1094,18 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
     if (_status != ServiceStatus.stopped) return;
     _syncAdapterConfiguration();
 
+    if (Platform.isAndroid && !_isRuntimeInitialized) {
+      _runtimeInitializationError = 'ZeroClaw runtime is not initialized.';
+      _addLog(_runtimeInitializationError!);
+      notifyListeners();
+      return;
+    }
+
     _status = ServiceStatus.starting;
     notifyListeners();
 
-    String launchArgs = _arguments;
-    // Use simple token logic (split by spaces and dedupe) instead of regex.
-    // _arguments is initialized to '' and loaded with `?? ''` in init(), so it's non-null.
-    final tokens = launchArgs.split(' ').where((t) => t.isNotEmpty).toList();
-
-    if (_publicMode && !tokens.contains('-public')) {
-      tokens.add('-public');
-    }
-    if (!tokens.contains('-no-browser')) {
-      tokens.add('-no-browser');
-    }
-
-    launchArgs = tokens.join(' ');
     try {
-      final ok = await _adapter.startService(port: _port, args: launchArgs);
+      final ok = await _adapter.startService(port: _port, args: '');
 
       if (ok) {
         if (Platform.isAndroid) {
@@ -1183,6 +1124,20 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
         final code = _adapter.getLastErrorCode();
         _addLog('Failed to start service: ${code ?? 'unknown'}');
       }
+      notifyListeners();
+    } on PlatformException catch (e) {
+      _status = ServiceStatus.stopped;
+      final status = await ZeroClawChannel.getServiceStatus().catchError((_) {
+        return const <String, dynamic>{};
+      });
+      final nativeLastLog = (status['lastLog'] as String?)?.trim();
+      final detailSuffix = nativeLastLog != null && nativeLastLog.isNotEmpty
+          ? ' | native=$nativeLastLog'
+          : '';
+      _lastErrorCode = e.code;
+      _addLog(
+        'Failed to start service: [${e.code}] ${e.message ?? e.toString()}$detailSuffix',
+      );
       notifyListeners();
     } catch (e) {
       _status = ServiceStatus.stopped;

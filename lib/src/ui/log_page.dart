@@ -231,9 +231,7 @@ class _LogPageState extends State<LogPage> {
         ),
         actions: [
           TextButton.icon(
-            style: TextButton.styleFrom(
-              foregroundColor: colorScheme.onSurface,
-            ),
+            style: TextButton.styleFrom(foregroundColor: colorScheme.onSurface),
             onPressed: _exportLogs,
             icon: Icon(Icons.download, size: 18, color: colorScheme.onSurface),
             label: Text(
@@ -489,7 +487,7 @@ class _LogPageState extends State<LogPage> {
     if (_activeView == _LogView.runtime && _runtimeLogs.isEmpty) {
       return Center(
         child: Text(
-          'No ZeroClaw logs found at /data/coclaw/zeroclaw.log',
+          'No ZeroClaw runtime logs found yet.',
           style: TextStyle(color: colorScheme.onSurfaceVariant),
           textAlign: TextAlign.center,
         ),

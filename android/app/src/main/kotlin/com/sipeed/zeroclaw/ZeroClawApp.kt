@@ -12,8 +12,9 @@ class ZeroClawApp : FlutterApplication() {
 
     override fun onCreate() {
         super.onCreate()
+        StartupTrace.mark("Application.onCreate")
         createNotificationChannel()
-        AnalyticsReporter.preInit(this)
+        StartupTrace.mark("Notification channel created")
     }
 
     private fun createNotificationChannel() {

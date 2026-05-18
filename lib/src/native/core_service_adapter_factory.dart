@@ -7,7 +7,7 @@ import 'desktop_core_service_adapter.dart';
 class CoreServiceAdapterFactory {
   static CoreServiceAdapter create({
     String? binaryName,
-    int port = 42617,
+    int port = 42618,
     String? configuredPath,
   }) {
     if (Platform.isAndroid) {

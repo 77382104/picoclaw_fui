@@ -17,11 +17,15 @@ class AndroidCoreServiceAdapter implements CoreServiceAdapter {
   Future<bool> startService({int? port, String? args}) async {
     try {
       final Map<String, Object?> params = {
-        'port': port ?? 42617,
+        'port': port ?? 42618,
         'args': args ?? '',
       };
+      _lastErrorCode = null;
       final result = await _channel.invokeMethod<bool>('startService', params);
       return result ?? false;
+    } on PlatformException catch (e) {
+      _lastErrorCode = e.code.isEmpty ? 'core.start_failed' : e.code;
+      rethrow;
     } catch (_) {
       _lastErrorCode = 'core.start_failed';
       return false;
@@ -31,8 +35,12 @@ class AndroidCoreServiceAdapter implements CoreServiceAdapter {
   @override
   Future<bool> stopService() async {
     try {
+      _lastErrorCode = null;
       final result = await _channel.invokeMethod<bool>('stopService');
       return result ?? false;
+    } on PlatformException catch (e) {
+      _lastErrorCode = e.code.isEmpty ? 'core.stop_failed' : e.code;
+      rethrow;
     } catch (_) {
       _lastErrorCode = 'core.stop_failed';
       return false;

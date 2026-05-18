@@ -45,31 +45,58 @@ class RuntimeMethodChannel(
             when (call.method) {
                 "startService" -> {
                     try {
+                        StartupTrace.mark("MethodChannel.startService called")
+                        val setupStatus = host.getRuntimeSetupStatus()
+                        val isInitialized = setupStatus["isInitialized"] as? Boolean ?: false
+                        if (!isInitialized) {
+                            StartupTrace.mark(
+                                "MethodChannel.startService blocked",
+                                "runtime not initialized"
+                            )
+                            result.error(
+                                "RUNTIME_NOT_INITIALIZED",
+                                "ZeroClaw runtime is not initialized",
+                                setupStatus,
+                            )
+                            return@setMethodCallHandler
+                        }
+
                         val existingRuntime = ZeroClawService.probeExistingRuntime(context)
                         if (existingRuntime != null) {
                             Log.i(
                                 TAG,
                                 "ZeroClaw runtime already exists via ${existingRuntime.source}, skipping start"
                             )
+                            StartupTrace.mark(
+                                "MethodChannel.startService skipped",
+                                "existing=${existingRuntime.source}:${existingRuntime.pid}"
+                            )
                             result.success(true)
                             return@setMethodCallHandler
                         }
 
-                        val args = call.argument<String>("args") ?: ""
-                        val publicMode = args.contains("-public")
                         val request = RuntimeLaunchRequest(
                             profileId = RuntimeRegistry.getActiveProfile().id,
                             host = call.argument<String>("host") ?: "127.0.0.1",
                             port = call.argument<Int>("port") ?: ZeroClawService.getDashboardPort(context),
-                            publicMode = publicMode,
+                            publicMode = false,
                             workspacePath = call.argument<String>("workspacePath"),
-                            extraArgs = args.split(" ").filter { it.isNotBlank() },
+                            extraArgs = emptyList(),
                             envOverrides = emptyMap()
                         )
                         host.startService(request)
+                        StartupTrace.mark(
+                            "MethodChannel.startService dispatched",
+                            "port=${request.port}, cmd=daemon"
+                        )
                         result.success(true)
                     } catch (e: Exception) {
-                        result.error("START_FAILED", e.message, null)
+                        Log.e(TAG, "startService failed", e)
+                        StartupTrace.mark(
+                            "MethodChannel.startService failed",
+                            e.message ?: e.javaClass.simpleName
+                        )
+                        result.error("START_FAILED", e.message, host.getServiceStatus())
                     }
                 }
                 "stopService" -> {
@@ -78,6 +105,27 @@ class RuntimeMethodChannel(
                         result.success(true)
                     } catch (e: Exception) {
                         result.error("STOP_FAILED", e.message, null)
+                    }
+                }
+                "getRuntimeSetupStatus" -> result.success(host.getRuntimeSetupStatus())
+                "initializeRuntime" -> {
+                    try {
+                        StartupTrace.mark("MethodChannel.initializeRuntime called")
+                        val setup = host.initializeRuntime()
+                        StartupTrace.mark(
+                            "MethodChannel.initializeRuntime completed",
+                            "initialized=${setup["isInitialized"]}"
+                        )
+                        result.success(setup)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "initializeRuntime failed", e)
+                        StartupTrace.mark(
+                            "MethodChannel.initializeRuntime failed",
+                            e.message ?: e.javaClass.simpleName
+                        )
+                        val details = host.getRuntimeSetupStatus().toMutableMap()
+                        details["error"] = e.message ?: e.toString()
+                        result.error("INITIALIZE_RUNTIME_FAILED", e.message, details)
                     }
                 }
                 "getServiceStatus" -> result.success(host.getServiceStatus())
@@ -225,23 +273,6 @@ class RuntimeMethodChannel(
                         "appVersion" to (packageInfo.versionName ?: "unknown")
                     ))
                 }
-                "setUmengAnalyticsConsent" -> {
-                    try {
-                        val enabled = call.argument<Boolean>("enabled") ?: false
-                        AnalyticsReporter.submitConsent(context, enabled)
-                        result.success(true)
-                    } catch (e: Exception) {
-                        result.error("SET_UMENG_CONSENT_FAILED", e.message, null)
-                    }
-                }
-                "uploadUmengDeviceReport" -> {
-                    try {
-                        val payload = call.arguments<Map<String, Any?>>() ?: emptyMap()
-                        result.success(AnalyticsReporter.uploadDeviceReport(context, payload))
-                    } catch (e: Exception) {
-                        result.error("UPLOAD_UMENG_REPORT_FAILED", e.message, null)
-                    }
-                }
                 "saveToDownloads" -> {
                     try {
                         val filename = call.argument<String>("filename") ?: "zeroclaw_logs.txt"
@@ -274,31 +305,36 @@ class RuntimeMethodChannel(
     }
 
     /**
-     * 简单解析 config.toml 的 [runtime] 部分
+     * 简单解析 config.toml 的 [runtime] 和 [gateway] 部分
      * 返回 Map 包含：host, port, public_mode, profile
      */
     private fun parseConfigToml(content: String): Map<String, Any?> {
         val result = mutableMapOf<String, Any?>(
             "host" to "127.0.0.1",
-            "port" to 42617,
+            "port" to 42618,
             "public_mode" to false,
             "profile" to "zeroclaw"
         )
 
         var inRuntimeSection = false
+        var inGatewaySection = false
         for (line in content.lineSequence()) {
             val trimmed = line.trim()
             if (trimmed.startsWith("#")) continue
 
             if (trimmed == "[runtime]") {
                 inRuntimeSection = true
+                inGatewaySection = false
+                continue
+            } else if (trimmed == "[gateway]") {
+                inRuntimeSection = false
+                inGatewaySection = true
                 continue
             } else if (trimmed.startsWith("[")) {
                 inRuntimeSection = false
+                inGatewaySection = false
                 continue
             }
-
-            if (!inRuntimeSection) continue
 
             val parts = trimmed.split("=", limit = 2)
             if (parts.size != 2) continue
@@ -306,11 +342,16 @@ class RuntimeMethodChannel(
             val key = parts[0].trim()
             val value = parts[1].trim().trim('"', '\'')
 
-            when (key) {
-                "host" -> result["host"] = value.ifEmpty { "127.0.0.1" }
-                "port" -> result["port"] = value.toIntOrNull() ?: 42617
-                "public_mode" -> result["public_mode"] = value.toBoolean()
-                "profile" -> result["profile"] = value.ifEmpty { "zeroclaw" }
+            if (inRuntimeSection) {
+                when (key) {
+                    "host" -> result["host"] = value.ifEmpty { "127.0.0.1" }
+                    "public_mode" -> result["public_mode"] = value.toBoolean()
+                    "profile" -> result["profile"] = value.ifEmpty { "zeroclaw" }
+                }
+            } else if (inGatewaySection) {
+                when (key) {
+                    "port" -> result["port"] = value.toIntOrNull() ?: 42618
+                }
             }
         }
 

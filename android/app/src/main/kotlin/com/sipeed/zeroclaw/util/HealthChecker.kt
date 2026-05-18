@@ -10,7 +10,7 @@ import java.net.URL
  * 使用 HttpURLConnection 避免额外依赖。
  */
 class HealthChecker(
-    private val endpoint: String = "http://127.0.0.1:42617/health"
+    private val endpoint: String = "http://127.0.0.1:42618/health"
 ) {
     data class HealthStatus(
         val isHealthy: Boolean,

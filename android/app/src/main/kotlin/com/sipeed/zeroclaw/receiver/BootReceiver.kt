@@ -24,6 +24,12 @@ class BootReceiver : BroadcastReceiver() {
         val autoStart = prefs.getBoolean(KEY_AUTO_START, false)
 
         if (autoStart) {
+            val setupStatus = ZeroClawService.getRuntimeSetupStatus(context)
+            val isInitialized = setupStatus["isInitialized"] as? Boolean ?: false
+            if (!isInitialized) {
+                Log.i(TAG, "Boot completed, runtime is not initialized yet, skipping auto-start")
+                return
+            }
             Log.i(TAG, "Boot completed, auto-starting ZeroClaw service")
             ZeroClawService.start(context)
         } else {

@@ -18,13 +18,17 @@ class MainActivity : FlutterActivity() {
     private var methodChannel: RuntimeMethodChannel? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        StartupTrace.mark("MainActivity.onCreate start")
         super.onCreate(savedInstanceState)
+        StartupTrace.mark("MainActivity.onCreate end")
         logIncomingIntent(intent)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        StartupTrace.mark("configureFlutterEngine start")
         super.configureFlutterEngine(flutterEngine)
         methodChannel = RuntimeMethodChannel(this, flutterEngine)
+        StartupTrace.mark("configureFlutterEngine end")
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -35,11 +39,13 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        StartupTrace.mark("MainActivity.onResume")
         // Android 11+ 需要 MANAGE_EXTERNAL_STORAGE 才能写 Downloads 目录。
         // 若未授予，跳转系统设置页引导用户开启（只弹一次，直到用户授予或主动拒绝）。
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
             !Environment.isExternalStorageManager()
         ) {
+            StartupTrace.mark("Storage permission missing, opening settings")
             try {
                 startActivity(
                     Intent(

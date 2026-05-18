@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:zeroclaw_flutter_ui/src/core/service_manager.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -6,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:zeroclaw_flutter_ui/src/generated/l10n/app_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:remixicon/remixicon.dart';
+import 'package:zeroclaw_flutter_ui/src/core/startup_trace.dart';
 import 'package:zeroclaw_flutter_ui/src/ui/widgets/tv_focusable.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -21,14 +23,48 @@ class _DashboardPageState extends State<DashboardPage> {
   @override
   void initState() {
     super.initState();
+    StartupTrace.markOnce('DashboardPage.initState');
     _loadDeviceIp();
   }
 
   Future<void> _loadDeviceIp() async {
+    StartupTrace.mark('DashboardPage._loadDeviceIp start');
     final service = context.read<ServiceManager>();
     final ip = await service.getDeviceIpAddress();
     if (mounted) {
       setState(() => _deviceIp = ip);
+    }
+    StartupTrace.mark(
+      'DashboardPage._loadDeviceIp end',
+      details: 'ip=${ip ?? "null"}',
+    );
+  }
+
+  Future<void> _confirmAndInitializeRuntime(ServiceManager service) async {
+    final shouldInitialize = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) {
+        return AlertDialog(
+          title: const Text('Confirm initialization'),
+          content: const Text(
+            'This will delete the current runtime contents except logs, and restore the workspace from the APK bundled files. Do you want to continue?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Initialize'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (shouldInitialize == true && mounted) {
+      await service.initializeRuntime();
     }
   }
 
@@ -44,9 +80,13 @@ class _DashboardPageState extends State<DashboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    StartupTrace.markOnce('DashboardPage.build');
     final service = context.watch<ServiceManager>();
     final l10n = AppLocalizations.of(context)!;
     final colorScheme = Theme.of(context).colorScheme;
+    final canLaunch =
+        service.status == ServiceStatus.running ||
+        (service.isRuntimeInitialized && !service.isRuntimeInitializing);
 
     // 二维码数据：公共模式开启时使用设备IP，否则使用内部地址(webUrl)
     final qrData = (service.publicMode && _deviceIp != null)
@@ -89,65 +129,78 @@ class _DashboardPageState extends State<DashboardPage> {
                   padding: const EdgeInsets.only(bottom: 32.0),
                   child: Row(
                     children: [
+                      if (defaultTargetPlatform == TargetPlatform.android) ...[
+                        Expanded(
+                          child: _buildPrimaryControl(
+                            onTap: service.isRuntimeInitializing
+                                ? null
+                                : () => _confirmAndInitializeRuntime(service),
+                            borderColor: colorScheme.tertiary,
+                            backgroundColor: colorScheme.tertiary.withAlpha(
+                              ((0.08).clamp(0.0, 1.0) * 255).round(),
+                            ),
+                            icon: service.isRuntimeInitialized
+                                ? Icons.inventory_2_outlined
+                                : Icons.settings_suggest_outlined,
+                            iconColor: colorScheme.tertiary,
+                            label: service.isRuntimeInitializing
+                                ? 'Initializing'
+                                : service.isRuntimeInitialized
+                                ? 'Reset Runtime'
+                                : 'Initialize',
+                            labelColor: colorScheme.tertiary,
+                          ),
+                        ),
+                        const SizedBox(width: 20),
+                      ],
                       Expanded(
-                        child: TVFocusable(
+                        child: _buildPrimaryControl(
                           onTap: service.status == ServiceStatus.running
                               ? service.stop
-                              : service.start,
-                          borderRadius: BorderRadius.circular(24),
-                          focusBorderColor:
-                              service.status == ServiceStatus.running
+                              : canLaunch
+                              ? service.start
+                              : null,
+                          borderColor: service.status == ServiceStatus.running
                               ? colorScheme.error
                               : colorScheme.secondary,
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 24,
-                              horizontal: 32,
-                            ),
-                            decoration: BoxDecoration(
-                              color: service.status == ServiceStatus.running
-                                  ? colorScheme.error.withAlpha(
-                                      ((0.06).clamp(0.0, 1.0) * 255).round(),
-                                    )
-                                  : colorScheme.secondary.withAlpha(
-                                      ((0.08).clamp(0.0, 1.0) * 255).round(),
-                                    ),
-                              borderRadius: BorderRadius.circular(24),
-                            ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  service.status == ServiceStatus.running
-                                      ? Remix.stop_circle_fill
-                                      : Remix.play_circle_fill,
-                                  size: 42,
-                                  color: service.status == ServiceStatus.running
-                                      ? colorScheme.error
-                                      : colorScheme.secondary,
+                          backgroundColor:
+                              service.status == ServiceStatus.running
+                              ? colorScheme.error.withAlpha(
+                                  ((0.06).clamp(0.0, 1.0) * 255).round(),
+                                )
+                              : !canLaunch
+                              ? colorScheme.onSurface.withAlpha(
+                                  ((0.05).clamp(0.0, 1.0) * 255).round(),
+                                )
+                              : colorScheme.secondary.withAlpha(
+                                  ((0.08).clamp(0.0, 1.0) * 255).round(),
                                 ),
-                                const SizedBox(width: 20),
-                                Flexible(
-                                  child: Text(
-                                    service.status == ServiceStatus.running
-                                        ? l10n.stopService
-                                        : l10n.launchService,
-                                    style: GoogleFonts.inter(
-                                      fontSize: 22,
-                                      fontWeight: FontWeight.w900,
-                                      letterSpacing: 1.5,
-                                      color:
-                                          service.status ==
-                                              ServiceStatus.running
-                                          ? colorScheme.error
-                                          : colorScheme.secondary,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                          icon: service.status == ServiceStatus.running
+                              ? Remix.stop_circle_fill
+                              : Remix.play_circle_fill,
+                          iconColor: service.status == ServiceStatus.running
+                              ? colorScheme.error
+                              : !canLaunch
+                              ? colorScheme.onSurface.withAlpha(
+                                  ((0.35).clamp(0.0, 1.0) * 255).round(),
+                                )
+                              : colorScheme.secondary,
+                          label: service.status == ServiceStatus.running
+                              ? l10n.stopService
+                              : l10n.launchService,
+                          labelColor: service.status == ServiceStatus.running
+                              ? colorScheme.error
+                              : !canLaunch
+                              ? colorScheme.onSurface.withAlpha(
+                                  ((0.4).clamp(0.0, 1.0) * 255).round(),
+                                )
+                              : colorScheme.secondary,
+                          iconSize: 42,
+                          fontSize: 22,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.5,
+                          horizontalPadding: 32,
+                          verticalPadding: 24,
                         ),
                       ),
                     ],
@@ -219,6 +272,62 @@ class _DashboardPageState extends State<DashboardPage> {
                 ),
                 const SizedBox(height: 32),
                 // Hint at bottom center
+                if (defaultTargetPlatform == TargetPlatform.android) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 20, bottom: 28),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: colorScheme.surface.withAlpha(
+                          ((0.45).clamp(0.0, 1.0) * 255).round(),
+                        ),
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                          color: colorScheme.onSurface.withAlpha(
+                            ((0.08).clamp(0.0, 1.0) * 255).round(),
+                          ),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            service.isRuntimeInitialized
+                                ? 'Runtime is initialized'
+                                : 'Runtime initialization is required before launch',
+                            style: GoogleFonts.inter(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            service.runtimeBinaryDir.isEmpty
+                                ? 'Initializing runtime path...'
+                                : service.runtimeBinaryDir,
+                            style: GoogleFonts.firaCode(
+                              fontSize: 13,
+                              color: colorScheme.secondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          if ((service.runtimeInitializationError ?? '')
+                              .isNotEmpty) ...[
+                            const SizedBox(height: 10),
+                            Text(
+                              service.runtimeInitializationError!,
+                              style: TextStyle(
+                                color: colorScheme.error,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
                 Center(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
@@ -411,6 +520,58 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPrimaryControl({
+    required VoidCallback? onTap,
+    required Color borderColor,
+    required Color backgroundColor,
+    required IconData icon,
+    required Color iconColor,
+    required String label,
+    required Color labelColor,
+    double iconSize = 42,
+    double fontSize = 22,
+    FontWeight fontWeight = FontWeight.w900,
+    double letterSpacing = 1.5,
+    double horizontalPadding = 32,
+    double verticalPadding = 24,
+  }) {
+    return TVFocusable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(24),
+      focusBorderColor: borderColor,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          vertical: verticalPadding,
+          horizontal: horizontalPadding,
+        ),
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: BorderRadius.circular(24),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(icon, size: iconSize, color: iconColor),
+            const SizedBox(width: 20),
+            Flexible(
+              child: Text(
+                label,
+                style: GoogleFonts.inter(
+                  fontSize: fontSize,
+                  fontWeight: fontWeight,
+                  letterSpacing: letterSpacing,
+                  color: labelColor,
+                ),
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
