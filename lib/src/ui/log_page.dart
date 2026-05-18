@@ -24,6 +24,7 @@ class _LogPageState extends State<LogPage> {
   final FocusNode _logFocusNode = FocusNode();
   Timer? _runtimeLogRefreshTimer;
   List<String> _runtimeLogs = const [];
+  Map<String, dynamic> _runtimeDiagnostics = const {};
   bool _isRuntimeLogLoading = false;
   _LogView _activeView = _LogView.app;
 
@@ -131,14 +132,22 @@ class _LogPageState extends State<LogPage> {
 
     try {
       final content = await ZeroClawChannel.getRuntimeLogFileContent();
+      final diagnostics = await ZeroClawChannel.getRuntimeDiagnostics();
       final lines = content
           .split(RegExp(r'[\r\n]+'))
           .where((line) => line.trim().isNotEmpty)
           .toList(growable: false);
       if (!mounted) return;
-      if (!_listEquals(_runtimeLogs, lines) || _isRuntimeLogLoading) {
+      final diagnosticsChanged = !_mapEquals(
+        _runtimeDiagnostics,
+        diagnostics,
+      );
+      if (!_listEquals(_runtimeLogs, lines) ||
+          diagnosticsChanged ||
+          _isRuntimeLogLoading) {
         setState(() {
           _runtimeLogs = lines;
+          _runtimeDiagnostics = diagnostics;
           _isRuntimeLogLoading = false;
         });
       } else {
@@ -148,6 +157,7 @@ class _LogPageState extends State<LogPage> {
       if (!mounted) return;
       setState(() {
         _runtimeLogs = const [];
+        _runtimeDiagnostics = const {};
         _isRuntimeLogLoading = false;
       });
     }
@@ -158,6 +168,16 @@ class _LogPageState extends State<LogPage> {
     if (left.length != right.length) return false;
     for (var index = 0; index < left.length; index++) {
       if (left[index] != right[index]) return false;
+    }
+    return true;
+  }
+
+  bool _mapEquals(Map<String, dynamic> left, Map<String, dynamic> right) {
+    if (identical(left, right)) return true;
+    if (left.length != right.length) return false;
+    for (final entry in left.entries) {
+      if (!right.containsKey(entry.key)) return false;
+      if (right[entry.key]?.toString() != entry.value?.toString()) return false;
     }
     return true;
   }
@@ -475,8 +495,23 @@ class _LogPageState extends State<LogPage> {
         border: Border.all(color: colorScheme.outlineVariant),
       ),
       padding: const EdgeInsets.all(16),
-      child: _buildLogBody(logContent, colorScheme),
+      child: _buildLogContainerBody(logContent, colorScheme),
     );
+  }
+
+  Widget _buildLogContainerBody(Widget logContent, ColorScheme colorScheme) {
+    if (_activeView == _LogView.runtime) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _buildRuntimeDiagnosticsPanel(colorScheme),
+          const SizedBox(height: 12),
+          Expanded(child: _buildLogBody(logContent, colorScheme)),
+        ],
+      );
+    }
+
+    return _buildLogBody(logContent, colorScheme);
   }
 
   Widget _buildLogBody(Widget logContent, ColorScheme colorScheme) {
@@ -487,11 +522,39 @@ class _LogPageState extends State<LogPage> {
     }
 
     if (_activeView == _LogView.runtime && _runtimeLogs.isEmpty) {
+      final runtimeLogPath =
+          (_runtimeDiagnostics['runtimeLogPath'] as String?) ??
+          '/data/coclaw/zeroclaw.log';
+      final lastReadError =
+          (_runtimeDiagnostics['lastRuntimeLogReadError'] as String?) ?? '';
+      final stopDetails =
+          (_runtimeDiagnostics['lastStopDiagnostics'] as String?) ?? '';
       return Center(
-        child: Text(
-          'No ZeroClaw logs found at /data/coclaw/zeroclaw.log',
-          style: TextStyle(color: colorScheme.onSurfaceVariant),
-          textAlign: TextAlign.center,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'No ZeroClaw logs found at $runtimeLogPath',
+              style: TextStyle(color: colorScheme.onSurfaceVariant),
+              textAlign: TextAlign.center,
+            ),
+            if (lastReadError.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                lastReadError,
+                style: TextStyle(color: colorScheme.error),
+                textAlign: TextAlign.center,
+              ),
+            ],
+            if (stopDetails.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                'Last stop diagnostics are shown above.',
+                style: TextStyle(color: colorScheme.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ],
         ),
       );
     }
@@ -508,6 +571,76 @@ class _LogPageState extends State<LogPage> {
     }
 
     return logContent;
+  }
+
+  Widget _buildRuntimeDiagnosticsPanel(ColorScheme colorScheme) {
+    final items = <String>[
+      'appUid=${_runtimeDiagnostics['appUid'] ?? '?'}',
+      'appPid=${_runtimeDiagnostics['appPid'] ?? '?'}',
+      'serviceTrackedPid=${_runtimeDiagnostics['serviceTrackedPid'] ?? '?'}',
+      'detectedRuntimePid=${_runtimeDiagnostics['detectedRuntimePid'] ?? '?'}',
+      'detectedSource=${_runtimeDiagnostics['detectedRuntimeSource'] ?? ''}',
+      'homeExists=${_runtimeDiagnostics['homeExists'] ?? '?'}',
+      'homeReadable=${_runtimeDiagnostics['homeReadable'] ?? '?'}',
+      'homeWritable=${_runtimeDiagnostics['homeWritable'] ?? '?'}',
+      'runtimeLogExists=${_runtimeDiagnostics['runtimeLogExists'] ?? '?'}',
+      'runtimeLogReadable=${_runtimeDiagnostics['runtimeLogReadable'] ?? '?'}',
+      'runtimeLogWritable=${_runtimeDiagnostics['runtimeLogWritable'] ?? '?'}',
+      'runtimeLogSizeBytes=${_runtimeDiagnostics['runtimeLogSizeBytes'] ?? 0}',
+      'lastStopPid=${_runtimeDiagnostics['lastStopAttemptedPid'] ?? '?'}',
+      'lastStopSucceeded=${_runtimeDiagnostics['lastStopSucceeded'] ?? '?'}',
+    ];
+    final notes = <String>[
+      (_runtimeDiagnostics['homePath'] ?? '').toString(),
+      (_runtimeDiagnostics['runtimeLogPath'] ?? '').toString(),
+      (_runtimeDiagnostics['lastRuntimeLogReadError'] ?? '').toString(),
+      (_runtimeDiagnostics['lastStopAttemptAt'] ?? '').toString(),
+      (_runtimeDiagnostics['lastStopDiagnostics'] ?? '').toString(),
+    ].where((line) => line.trim().isNotEmpty).toList(growable: false);
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme.surfaceContainerHighest.withAlpha(140),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colorScheme.outlineVariant),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Runtime Diagnostics',
+            style: GoogleFonts.inter(
+              fontWeight: FontWeight.w700,
+              fontSize: 13,
+              color: colorScheme.onSurface,
+            ),
+          ),
+          const SizedBox(height: 8),
+          SelectableText(
+            items.join('  |  '),
+            style: TextStyle(
+              fontFamily: GoogleFonts.firaCode().fontFamily,
+              fontSize: 11,
+              color: colorScheme.onSurfaceVariant,
+              height: 1.45,
+            ),
+          ),
+          if (notes.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SelectableText(
+              notes.join('\n'),
+              style: TextStyle(
+                fontFamily: GoogleFonts.firaCode().fontFamily,
+                fontSize: 11,
+                color: colorScheme.onSurfaceVariant,
+                height: 1.45,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

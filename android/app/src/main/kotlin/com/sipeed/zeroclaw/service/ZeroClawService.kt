@@ -20,6 +20,7 @@ import java.io.FileOutputStream
 import java.io.InputStreamReader
 import java.util.UUID
 import java.util.zip.ZipFile
+import kotlin.math.max
 
 class ZeroClawService : Service() {
     companion object {
@@ -53,9 +54,34 @@ class ZeroClawService : Service() {
         var processId: Int = -1
             private set
 
+        @Volatile
+        var lastRuntimeLogReadError: String = ""
+            private set
+
+        @Volatile
+        var lastStopAttemptedPid: Int = -1
+            private set
+
+        @Volatile
+        var lastStopAttemptAt: String = ""
+            private set
+
+        @Volatile
+        var lastStopSucceeded: Boolean? = null
+            private set
+
+        @Volatile
+        var lastStopDiagnostics: String = ""
+            private set
+
         data class RuntimeProbeResult(
             val pid: Int,
             val source: String,
+        )
+
+        private data class KillRuntimeResult(
+            val success: Boolean,
+            val details: String,
         )
 
         fun start(context: Context, request: RuntimeLaunchRequest? = null) {
@@ -105,14 +131,61 @@ class ZeroClawService : Service() {
         fun readRuntimeLogText(context: Context): String {
             val runtimeLog = File(getRuntimeLogPath(context))
             return if (!runtimeLog.exists()) {
+                lastRuntimeLogReadError = "Log file does not exist: ${runtimeLog.absolutePath}"
                 ""
             } else {
                 try {
-                    runtimeLog.readText()
+                    val text = runtimeLog.readText()
+                    lastRuntimeLogReadError = if (text.isBlank()) {
+                        "Log file is empty: ${runtimeLog.absolutePath}"
+                    } else {
+                        ""
+                    }
+                    text
                 } catch (e: Exception) {
-                    "Failed to read ${runtimeLog.absolutePath}: ${e.message}"
+                    val error = "Failed to read ${runtimeLog.absolutePath}: ${e.message}"
+                    lastRuntimeLogReadError = error
+                    error
                 }
             }
+        }
+
+        fun getRuntimeDiagnostics(context: Context): Map<String, Any?> {
+            val homeDir = File(FIXED_HOME_PATH)
+            val workspaceDir = File(homeDir, FIXED_WORKSPACE_NAME)
+            val configFile = File(workspaceDir, "config.toml")
+            val runtimeLog = File(homeDir, FIXED_RUNTIME_LOG_NAME)
+            val activeProbe = probeExistingRuntime(context)
+
+            return mapOf(
+                "appUid" to android.os.Process.myUid(),
+                "appPid" to android.os.Process.myPid(),
+                "serviceRunning" to isRunning,
+                "serviceTrackedPid" to processId,
+                "detectedRuntimePid" to (activeProbe?.pid ?: -1),
+                "detectedRuntimeSource" to (activeProbe?.source ?: ""),
+                "homePath" to homeDir.absolutePath,
+                "homeExists" to homeDir.exists(),
+                "homeReadable" to homeDir.canRead(),
+                "homeWritable" to homeDir.canWrite(),
+                "workspacePath" to workspaceDir.absolutePath,
+                "workspaceExists" to workspaceDir.exists(),
+                "workspaceReadable" to workspaceDir.canRead(),
+                "workspaceWritable" to workspaceDir.canWrite(),
+                "configPath" to configFile.absolutePath,
+                "configExists" to configFile.exists(),
+                "configReadable" to configFile.canRead(),
+                "runtimeLogPath" to runtimeLog.absolutePath,
+                "runtimeLogExists" to runtimeLog.exists(),
+                "runtimeLogReadable" to runtimeLog.canRead(),
+                "runtimeLogWritable" to runtimeLog.canWrite(),
+                "runtimeLogSizeBytes" to if (runtimeLog.exists()) runtimeLog.length() else 0L,
+                "lastRuntimeLogReadError" to lastRuntimeLogReadError,
+                "lastStopAttemptedPid" to lastStopAttemptedPid,
+                "lastStopAttemptAt" to lastStopAttemptAt,
+                "lastStopSucceeded" to lastStopSucceeded,
+                "lastStopDiagnostics" to lastStopDiagnostics,
+            )
         }
 
         fun readConfigText(context: Context): String {
@@ -354,29 +427,47 @@ class ZeroClawService : Service() {
             }
         }
 
-        private fun killRuntimePid(pid: Int): Boolean {
-            if (pid <= 0) return false
+        private fun runCommandForDiagnostics(command: List<String>): Pair<Int, String> {
+            return try {
+                val process = ProcessBuilder(command)
+                    .redirectErrorStream(true)
+                    .start()
+                val output = process.inputStream.bufferedReader().readText().trim()
+                val exitCode = process.waitFor()
+                exitCode to output
+            } catch (e: Exception) {
+                -1 to "Exception: ${e.message}"
+            }
+        }
+
+        private fun killRuntimePid(pid: Int): KillRuntimeResult {
+            if (pid <= 0) {
+                return KillRuntimeResult(
+                    success = false,
+                    details = "No valid runtime PID to terminate.",
+                )
+            }
 
             val terminateCommands = listOf(
                 listOf("kill", "-TERM", pid.toString()),
                 listOf("/system/bin/kill", "-TERM", pid.toString()),
                 listOf("toybox", "kill", "-TERM", pid.toString()),
             )
+            val diagnostics = mutableListOf<String>()
+            diagnostics += "Attempting to stop runtime PID $pid"
 
             terminateCommands.forEach { command ->
-                try {
-                    ProcessBuilder(command)
-                        .redirectErrorStream(true)
-                        .start()
-                        .waitFor()
-                } catch (_: Exception) {
-                }
+                val (exitCode, output) = runCommandForDiagnostics(command)
+                diagnostics += "TERM `${command.joinToString(" ")}` -> exit=$exitCode output=${output.ifBlank { "<empty>" }}"
             }
 
             repeat(10) {
                 Thread.sleep(300)
                 if (findRuntimePid() <= 0) {
-                    return true
+                    return KillRuntimeResult(
+                        success = true,
+                        details = diagnostics.joinToString("\n"),
+                    )
                 }
             }
 
@@ -387,23 +478,26 @@ class ZeroClawService : Service() {
             )
 
             forceKillCommands.forEach { command ->
-                try {
-                    ProcessBuilder(command)
-                        .redirectErrorStream(true)
-                        .start()
-                        .waitFor()
-                } catch (_: Exception) {
-                }
+                val (exitCode, output) = runCommandForDiagnostics(command)
+                diagnostics += "KILL `${command.joinToString(" ")}` -> exit=$exitCode output=${output.ifBlank { "<empty>" }}"
             }
 
             repeat(5) {
                 Thread.sleep(200)
                 if (findRuntimePid() <= 0) {
-                    return true
+                    return KillRuntimeResult(
+                        success = true,
+                        details = diagnostics.joinToString("\n"),
+                    )
                 }
             }
 
-            return findRuntimePid() <= 0
+            val remainingPid = findRuntimePid()
+            diagnostics += "Runtime still detected after kill attempts: pid=$remainingPid"
+            return KillRuntimeResult(
+                success = remainingPid <= 0,
+                details = diagnostics.joinToString("\n"),
+            )
         }
     }
 
@@ -628,6 +722,14 @@ class ZeroClawService : Service() {
         } else {
             probeExistingRuntime(this)?.pid ?: -1
         }
+        lastStopAttemptedPid = detectedPid
+        lastStopAttemptAt = java.time.Instant.now().toString()
+        lastStopSucceeded = null
+        lastStopDiagnostics = if (detectedPid > 0) {
+            "Stop requested for runtime PID $detectedPid"
+        } else {
+            "Stop requested but no runtime PID was detected."
+        }
 
         synchronized(serviceLock) {
             stopped = true
@@ -644,9 +746,13 @@ class ZeroClawService : Service() {
                     thread.join(2_000)
                     if (proc.isAlive) {
                         proc.destroyForcibly()
+                        lastStopDiagnostics += "\nTracked Process was still alive after destroy(); destroyForcibly() was used."
+                    } else {
+                        lastStopDiagnostics += "\nTracked Process exited after destroy()."
                     }
                 } catch (e: Exception) {
                     Log.e(TAG, "Error stopping ZeroClaw process", e)
+                    lastStopDiagnostics += "\nTracked Process stop error: ${e.message}"
                 }
             }
             process = null
@@ -667,11 +773,19 @@ class ZeroClawService : Service() {
         // 在后台线程中终止进程，避免阻塞主线程
         if (detectedPid > 0) {
             Thread {
-                val killed = killRuntimePid(detectedPid)
-                if (!killed) {
+                val killResult = killRuntimePid(detectedPid)
+                lastStopSucceeded = killResult.success
+                lastStopDiagnostics = buildString {
+                    append(lastStopDiagnostics)
+                    append("\n")
+                    append(killResult.details)
+                }
+                if (!killResult.success) {
                     Log.w(TAG, "Failed to terminate zeroclaw runtime pid=$detectedPid")
                 }
             }.start()
+        } else {
+            lastStopSucceeded = true
         }
     }
 
@@ -736,7 +850,7 @@ class ZeroClawService : Service() {
     private fun appendLog(line: String) {
         logBuffer.appendLine(line)
         if (logBuffer.length > 64 * 1024) {
-            logBuffer.delete(0, logBuffer.length - 64 * 1024)
+            logBuffer.delete(0, max(0, logBuffer.length - 64 * 1024))
         }
         lastLog = line
     }

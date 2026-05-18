@@ -107,6 +107,12 @@ class ZeroClawChannel {
     return result ?? '';
   }
 
+  /// 获取 Android runtime 诊断信息
+  static Future<Map<String, dynamic>> getRuntimeDiagnostics() async {
+    final result = await _channel.invokeMethod<Map>('getRuntimeDiagnostics');
+    return Map<String, dynamic>.from(result ?? const {});
+  }
+
   /// 设置开机自启
   static Future<bool> setAutoStart(bool enabled) async {
     final result = await _channel.invokeMethod<bool>('setAutoStart', {

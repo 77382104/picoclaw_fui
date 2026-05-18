@@ -145,6 +145,13 @@ class RuntimeMethodChannel(
                         result.error("GET_RUNTIME_LOG_FAILED", e.message, null)
                     }
                 }
+                "getRuntimeDiagnostics" -> {
+                    try {
+                        result.success(ZeroClawService.getRuntimeDiagnostics(context))
+                    } catch (e: Exception) {
+                        result.error("GET_RUNTIME_DIAGNOSTICS_FAILED", e.message, null)
+                    }
+                }
                 "getDashboardInfo" -> result.success(host.getDashboardInfo().let {
                     mapOf(
                         "url" to it.url,

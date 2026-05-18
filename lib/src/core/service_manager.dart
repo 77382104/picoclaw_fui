@@ -1196,6 +1196,24 @@ class ServiceManager extends ChangeNotifier with WidgetsBindingObserver {
       await _adapter.stopService();
       _status = ServiceStatus.stopped;
       _addLog('Stopping ZeroClaw native service...');
+      if (Platform.isAndroid) {
+        try {
+          final diagnostics = await ZeroClawChannel.getRuntimeDiagnostics();
+          final attemptedPid = diagnostics['lastStopAttemptedPid'];
+          final succeeded = diagnostics['lastStopSucceeded'];
+          final details = (diagnostics['lastStopDiagnostics'] ?? '')
+              .toString()
+              .trim();
+          _addLog(
+            'Stop diagnostics: pid=$attemptedPid, success=$succeeded',
+          );
+          if (details.isNotEmpty) {
+            _addLog(details);
+          }
+        } catch (e) {
+          _addLog('Failed to read stop diagnostics: $e');
+        }
+      }
       notifyListeners();
     } catch (e) {
       _addLog('Failed to stop native service: $e');
